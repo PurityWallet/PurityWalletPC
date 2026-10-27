@@ -319,7 +319,9 @@ public class HeadersController extends TransactionFormController implements Init
         updateType();
 
         locktimeToggleGroup.selectedToggleProperty().addListener((ov, old_toggle, new_toggle) -> {
-            if(locktimeToggleGroup.getSelectedToggle() != null) {
+            if(new_toggle == null) {
+                old_toggle.setSelected(true);
+            } else {
                 //The first selection shows the locktime the transaction already has, so neither it nor a PSBT's fallback locktime is written until the selection changes
                 String selection = locktimeToggleGroup.getSelectedToggle().getUserData().toString();
                 if(selection.equals("none")) {
