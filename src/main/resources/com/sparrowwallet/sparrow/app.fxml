@@ -187,7 +187,7 @@
 
         <StatusBar fx:id="statusBar" text="" minHeight="36">
             <rightItems>
-                <UnlabeledToggleSwitch fx:id="serverToggle">
+                <UnlabeledToggleSwitch fx:id="serverToggle" accessibleText="Server connection">
                     <tooltip>
                         <Tooltip text="Disconnected" />
                     </tooltip>
