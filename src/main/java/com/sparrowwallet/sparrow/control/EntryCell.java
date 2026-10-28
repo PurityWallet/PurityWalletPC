@@ -101,6 +101,7 @@ public class EntryCell extends TreeTableCell<Entry, Entry> implements Confirmati
                 actionBox.getStyleClass().add("cell-actions");
                 Button viewTransactionButton = new Button("");
                 viewTransactionButton.setGraphic(getViewTransactionGlyph());
+                viewTransactionButton.setAccessibleText("View Transaction");
                 viewTransactionButton.setOnAction(event -> {
                     EventManager.get().post(new ViewTransactionEvent(this.getScene().getWindow(), transactionEntry.getBlockTransaction()));
                 });
@@ -111,6 +112,7 @@ public class EntryCell extends TreeTableCell<Entry, Entry> implements Confirmati
                         Config.get().isIncludeMempoolOutputs() && transactionEntry.getWallet().allInputsFromWallet(blockTransaction.getHash())) {
                     Button increaseFeeButton = new Button("");
                     increaseFeeButton.setGraphic(getIncreaseFeeRBFGlyph());
+                    increaseFeeButton.setAccessibleText("Increase Fee (RBF)");
                     increaseFeeButton.setOnAction(event -> {
                         increaseFee(transactionEntry, false);
                     });
@@ -120,6 +122,7 @@ public class EntryCell extends TreeTableCell<Entry, Entry> implements Confirmati
                 if(blockTransaction.getHeight() <= 0 && containsWalletOutputs(transactionEntry)) {
                     Button cpfpButton = new Button("");
                     cpfpButton.setGraphic(getIncreaseFeeCPFPGlyph());
+                    cpfpButton.setAccessibleText("Increase Effective Fee (CPFP)");
                     cpfpButton.setOnAction(event -> {
                         createCpfp(transactionEntry);
                     });
@@ -143,6 +146,7 @@ public class EntryCell extends TreeTableCell<Entry, Entry> implements Confirmati
                 if(!nodeEntry.getNode().getWallet().isBip47() && nodeEntry.getNode().getWallet().getPolicyType() != PolicyType.SINGLE_SP) {
                     Button receiveButton = new Button("");
                     receiveButton.setGraphic(getReceiveGlyph());
+                    receiveButton.setAccessibleText("Receive To");
                     receiveButton.setOnAction(event -> {
                         EventManager.get().post(new ReceiveActionEvent(nodeEntry));
                         Platform.runLater(() -> EventManager.get().post(new ReceiveToEvent(nodeEntry)));
@@ -153,6 +157,7 @@ public class EntryCell extends TreeTableCell<Entry, Entry> implements Confirmati
                 if(canSignMessage(nodeEntry.getNode())) {
                     Button signMessageButton = new Button("");
                     signMessageButton.setGraphic(getSignMessageGlyph());
+                    signMessageButton.setAccessibleText("Sign/Verify Message");
                     signMessageButton.setOnAction(event -> {
                         MessageSignDialog messageSignDialog = new MessageSignDialog(nodeEntry.getWallet(), nodeEntry.getNode());
                         messageSignDialog.initOwner(getTreeTableView().getScene().getWindow());
@@ -180,6 +185,7 @@ public class EntryCell extends TreeTableCell<Entry, Entry> implements Confirmati
                 actionBox.getStyleClass().add("cell-actions");
                 Button viewTransactionButton = new Button("");
                 viewTransactionButton.setGraphic(getViewTransactionGlyph());
+                viewTransactionButton.setAccessibleText("View Transaction");
                 viewTransactionButton.setOnAction(event -> {
                     EventManager.get().post(new ViewTransactionEvent(this.getScene().getWindow(), hashIndexEntry.getBlockTransaction(), hashIndexEntry));
                 });
@@ -188,6 +194,7 @@ public class EntryCell extends TreeTableCell<Entry, Entry> implements Confirmati
                 if(hashIndexEntry.getType().equals(HashIndexEntry.Type.OUTPUT) && hashIndexEntry.isSpendable() && !hashIndexEntry.getHashIndex().isSpent()) {
                     Button spendUtxoButton = new Button("");
                     spendUtxoButton.setGraphic(getSendGlyph());
+                    spendUtxoButton.setAccessibleText("Send Selected");
                     spendUtxoButton.setOnAction(event -> {
                         sendSelectedUtxos(getTreeTableView(), hashIndexEntry);
                     });
