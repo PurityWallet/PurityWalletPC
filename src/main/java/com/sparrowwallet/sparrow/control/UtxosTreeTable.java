@@ -10,6 +10,7 @@ import javafx.scene.control.TreeTableCell;
 import javafx.scene.control.Tooltip;
 import javafx.scene.control.TreeTableColumn;
 
+import java.util.Collection;
 import java.util.Comparator;
 
 public class UtxosTreeTable extends CoinTreeTable {
@@ -149,8 +150,8 @@ public class UtxosTreeTable extends CoinTreeTable {
         }
     }
 
-    public void updateLabel(Entry entry) {
+    public void updateLabels(Collection<Entry> entries) {
         Entry rootEntry = getRoot().getValue();
-        rootEntry.updateLabel(entry);
+        rootEntry.updateLabels(entries);
     }
 }
