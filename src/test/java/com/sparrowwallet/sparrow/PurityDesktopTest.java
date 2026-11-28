@@ -41,6 +41,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -196,6 +197,31 @@ class PurityDesktopTest {
         chooseDonation(watch, ButtonType.CANCEL);
         assertEquals(4, recorder.actions.size());
         assertEquals(4, recorder.payments.size());
+    }
+
+    @Test
+    void lockedWalletIsNotOfferedForDonation() throws Exception {
+        Wallet wallet;
+        try(var input = getClass().getResourceAsStream("/com/sparrowwallet/sparrow/io/caravan-multisig-export-1.json")) {
+            wallet = new CaravanMultisig().importWallet(input, null);
+        }
+        AtomicBoolean offered = new AtomicBoolean();
+        onFx(() -> {
+            WalletForm form = new WalletForm(new Storage(Path.of("build/test-home/donation-wallet").toFile()), wallet);
+            form.setLocked(true);
+            walletWindows.put(owner, List.of(new WalletTabData(TabData.TabType.WALLET, form)));
+            Platform.runLater(() -> List.copyOf(Window.getWindows()).stream().filter(w -> w != owner).forEach(w -> {
+                offered.set(true);
+                w.hide();
+            }));
+            AppServices.openDonation(RECIPIENT);
+            return null;
+        });
+        onFx(() -> null);
+        assertFalse(offered.get());
+        assertEquals(List.of("Wallet locked"), alerts);
+        assertTrue(recorder.actions.isEmpty());
+        assertTrue(recorder.payments.isEmpty());
     }
 
     @Test
