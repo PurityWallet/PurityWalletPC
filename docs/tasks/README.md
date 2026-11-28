@@ -30,3 +30,4 @@ The released base task numbers 001–004 are retained; the mobile donation and i
 - [TASK-021: Prepare PurityWallet Desktop 1.2.0](TASK-021.md)
 - [TASK-023: Bring in upstream Sparrow batch 1 (bundled runtime libraries)](TASK-023.md)
 - [TASK-024: Bring in upstream Sparrow batch 2 (drongo and lark pins)](TASK-024.md)
+- [TASK-025: Bring in upstream Sparrow batch 3 (wallet file and key handling)](TASK-025.md)

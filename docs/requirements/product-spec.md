@@ -53,7 +53,7 @@ Use PurityWallet for visible application, CLI and package names. Derive desktop 
 Bundle only Purity public Electrum endpoints: ssl://electrum.bitcoinpurity.org:50002 (mainnet) and ssl://electrum.bitcoinpurity.org:60002 (signet). The predefined explorer is https://mempool.bitcoinpurity.org on mainnet and https://mempool.bitcoinpurity.org/signet on signet; custom explorers and disabling exploration remain available. Preserve explicit custom Electrum/Core connections. Never retry legacy bundled public peers. Use connected-node fee estimates and retain manual fees; do not fetch Bitcoin third-party fees. Hide fiat settings and valuations and stop exchange requests even with saved configurations. Support mainnet, Purity signet and development regtest; unsupported Bitcoin testnets must not appear in the restart menu.
 
 ## REQ-003: In-wallet donations — adopted
-Donate in About selects an eligible open wallet, including hardware, multisig and watch-only/PSBT workflows. Always ask, even with one wallet. One replaceable recipient constant initially contains an invalid placeholder; display an unavailable message until valid. A configured recipient opens the normal Send view with no amount. Cancellation or no eligible wallet makes no payment. Never automatically construct, sign or broadcast a transaction.
+Donate in About selects an eligible open wallet, including hardware, multisig and watch-only/PSBT workflows. A locked wallet is not eligible (REQ-018 batch 3). Always ask, even with one wallet. One replaceable recipient constant initially contains an invalid placeholder; display an unavailable message until valid. A configured recipient opens the normal Send view with no amount. Cancellation or no eligible wallet makes no payment. Never automatically construct, sign or broadcast a transaction.
 
 ## REQ-004: Hide Lightning creation — already satisfied
 There are no Lightning, LNDHub or Ark wallet creation entries. Preserve LNURL-auth and lightning: handling.
@@ -164,4 +164,5 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 | Bundled JDK | Updated separately by TASK-022 |
 | Tor 0.4.9.16 | Not adopted (decision of 2026-11-28): upstream takes it from resources republished under `com.sparrowwallet`; Tor stays at 0.4.9.5 from kmp-tor |
 | Batch 2 | drongo `aa75a9b` and lark `631ddbe` (the upstream pins), the Sparrow commits that move the drongo pin, tern 1.1.4; testnet5 cannot start and offers no public servers |
+| Batch 3 | Remaining key, wallet file, backup and payment protections, with Flyway 13.12.1 and its validation of wallet database contents before opening; locked wallets are not offered for auth47, LNURL-auth, `bitcoin:` URIs or donations |
 | Acceptance | Strict dependency verification; regression, desktop and packaging tests pass |
