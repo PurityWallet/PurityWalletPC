@@ -48,3 +48,6 @@ Multisignature, nested SegWit, Taproot and silent-payment accounts are not liste
 ## Upstream Sparrow sync (REQ-018)
 - Tor connections use the bundled Tor 0.4.9.5 client, which supports the client protocols the Tor network requires.
 - Batch 1 changes no wallet format, Electrum, Core RPC or PWC interface.
+- From batch 2, BIP 353 payment instructions are accepted only when every DNS response is authenticated, and only for the payment that names the recipient.
+- From batch 2, wallet and keystore imports refuse descriptors that are malformed or do not derive on the standard receive and change chains.
+- From batch 2, PSBTs with silent payment outputs are signed only with SIGHASH_ALL, and are refused when an input spends a segwit version 2 or higher output.

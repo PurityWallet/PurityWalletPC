@@ -229,6 +229,10 @@ All checks ran in a temporary worktree; no project branch was changed.
 - **Data formats**: `485eddb` adds wallet database migration V11, and `2529bd7` upgrades Flyway 9.22.3 → 13.12.1. Flyway ignores future migrations by default, so older releases still open migrated wallets; both still need wallet open and migration checks.
 - **Not applicable**: upstream version bumps (`22655a1`, `72182ee`), CoinGecko rates (`646a11d`), testnet5 and libbitcoin servers (`c21a458`, `77b1b50`), and upstream documentation and housekeeping (`6a83c9a`, `1ebbc57`).
 
+### Decisions — 2026-11-28
+- The drongo and lark pins may move to upstream revisions; batch 2 does so.
+- Tor stays at 0.4.9.5 from the kmp-tor project. Upstream's Tor 0.4.9.16 from `com.sparrowwallet` is not adopted.
+
 ### Batches
 | Batch | Content | Notes |
 |---|---|---|
