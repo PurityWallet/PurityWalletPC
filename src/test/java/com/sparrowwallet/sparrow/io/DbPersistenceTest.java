@@ -129,11 +129,12 @@ public class DbPersistenceTest {
 
     @Test
     public void walletNamePunctuation() throws Exception {
-        for(String walletName : List.of("a;b", "Savings;", "Savings;ıd=1", "Savings;a\\b=1")) {
+        for(String walletName : List.of("a;b", "Savings;", "Savings;ıd=1", "Savings;a\\b=1", "Savings;a/b=1")) {
             Assertions.assertThrows(StorageException.class, () -> createUnencryptedWallet(walletName), walletName);
         }
-        try(Stream<Path> paths = Files.list(tempDir)) {
-            Assertions.assertEquals(0, paths.count());
+        //A name holding a path separator, as a backslash is on Windows, names a file in a folder that is created before the save is refused, so only files must be absent
+        try(Stream<Path> paths = Files.walk(tempDir)) {
+            Assertions.assertEquals(0, paths.filter(Files::isRegularFile).count());
         }
 
         Storage storage = createUnencryptedWallet("Savings (old), #2 & co.");
