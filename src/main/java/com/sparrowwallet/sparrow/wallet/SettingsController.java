@@ -274,7 +274,7 @@ public class SettingsController extends WalletFormController implements Initiali
             if(walletForm.getWallet().getPolicyType() == PolicyType.SINGLE_SP && walletForm.getWallet().getBirthDate() == null && walletForm.getStorage().getEncryptionPubKey() == null) {
                 walletForm.getWallet().setBirthDate(new Date());
             }
-            saveWallet(false, false);
+            saveWallet(false, false, false);
 
             Wallet wallet = walletForm.getWallet();
             if(wallet.getPolicyType() == PolicyType.MULTI_HD && wallet.getDefaultPolicy().getNumSignaturesRequired() < wallet.getKeystores().size() && addressChange) {
@@ -654,7 +654,7 @@ public class SettingsController extends WalletFormController implements Initiali
         if(optApply.isPresent() && optApply.get() && walletForm.getWallet().isValid()) {
             revert.setDisable(true);
             apply.setDisable(true);
-            saveWallet(false, true);
+            saveWallet(false, true, false);
         }
     }
 
@@ -702,9 +702,8 @@ public class SettingsController extends WalletFormController implements Initiali
                         EventManager.get().post(new StorageEvent(walletId, TimedEvent.Action.END, "Done"));
                         ECKey encryptionFullKey = keyDerivationService.getValue();
                         Key key = new Key(encryptionFullKey.getPrivKeyBytes(), walletForm.getStorage().getKeyDeriver().getSalt(), EncryptionType.Deriver.ARGON2);
-                        masterWallet.decrypt(key);
-
                         if(masterWallet.getKeystores().stream().anyMatch(ks -> ks.getSource() != KeystoreSource.SW_SEED)) {
+                            masterWallet.decrypt(key);
                             try {
                                 for(StandardAccount standardAccount : standardAccounts) {
                                     Wallet childWallet = masterWallet.addChildWallet(standardAccount);
@@ -716,8 +715,12 @@ public class SettingsController extends WalletFormController implements Initiali
                                 key.clear();
                             }
                         } else if(discoverAccounts) {
-                            ElectrumServer.AccountDiscoveryService accountDiscoveryService = new ElectrumServer.AccountDiscoveryService(masterWallet, standardAccounts);
+                            //Discovery can take a while, during which the open wallet stays encrypted
+                            Wallet discoveryWallet = masterWallet.copy();
+                            discoveryWallet.decrypt(key);
+                            ElectrumServer.AccountDiscoveryService accountDiscoveryService = new ElectrumServer.AccountDiscoveryService(discoveryWallet, standardAccounts);
                             accountDiscoveryService.setOnSucceeded(event -> {
+                                masterWallet.decrypt(key);
                                 addAndEncryptAccounts(masterWallet, accountDiscoveryService.getValue(), key);
                                 if(accountDiscoveryService.getValue().isEmpty()) {
                                     AppServices.showAlertDialog("No Accounts Found", "No new accounts with existing transactions were found. " +
@@ -727,11 +730,12 @@ public class SettingsController extends WalletFormController implements Initiali
                             });
                             accountDiscoveryService.setOnFailed(event -> {
                                 log.error("Failed to discover accounts", event.getSource().getException());
-                                addAndEncryptAccounts(masterWallet, Collections.emptyList(), key);
+                                key.clear();
                                 AppServices.showErrorDialog("Failed to discover accounts", event.getSource().getException().getMessage());
                             });
                             accountDiscoveryService.start();
                         } else {
+                            masterWallet.decrypt(key);
                             addAndEncryptAccounts(masterWallet, standardAccounts, key);
                         }
                     });
@@ -954,6 +958,8 @@ public class SettingsController extends WalletFormController implements Initiali
         if(event.getExistingWalletId().equals(getWalletForm().getWalletId())) {
             Wallet importedWallet = event.getImportedWallet();
             List<Keystore> importedKeystores = importedWallet.getKeystores();
+            importedKeystores.stream().filter(keystore -> keystore.getLabel() != null)
+                    .forEach(keystore -> keystore.setLabel(keystore.getLabel().replaceAll("[\\p{Cc}\\p{Cf}]+", " ").trim()));
             List<Keystore> nonWatchKeystores = walletForm.getWallet().getKeystores().stream().filter(k -> k.isValid() && k.getSource() != KeystoreSource.SW_WATCH).collect(Collectors.toList());
 
             //BIP129 requires a signer to verify its own key is present in the imported descriptor by an exact match, and not by a shortcut such as the master fingerprint
@@ -1031,7 +1037,7 @@ public class SettingsController extends WalletFormController implements Initiali
     }
 
     //Returns true if the wallet save was initiated, and false if it was abandoned without any change to the wallet or its storage
-    private boolean saveWallet(boolean changePassword, boolean suggestChangePassword) {
+    private boolean saveWallet(boolean changePassword, boolean suggestChangePassword, boolean deleteBackups) {
         ECKey existingPubKey = walletForm.getStorage().getEncryptionPubKey();
 
         WalletPasswordDialog.PasswordRequirement requirement;
@@ -1054,7 +1060,8 @@ public class SettingsController extends WalletFormController implements Initiali
             }
         }
 
-        WalletPasswordDialog dlg = new WalletPasswordDialog(null, requirement, suggestChangePassword);
+        WalletPasswordDialog dlg = new WalletPasswordDialog(null, requirement, suggestChangePassword, walletForm.getStorage().isInWalletsDir(),
+                walletForm.getStorage().isInWalletsDir() || walletForm.getStorage().hasBackups());
         dlg.initOwner(apply.getScene().getWindow());
         Optional<SecureString> password = walletForm.isLocked() ? Optional.empty() : dlg.showAndWait();
         if(password.isPresent() && walletForm.isLocked()) {
@@ -1077,7 +1084,7 @@ public class SettingsController extends WalletFormController implements Initiali
 
             if(password.get().length() == 0 && requirement != WalletPasswordDialog.PasswordRequirement.UPDATE_SET) {
                 try {
-                    walletForm.getStorage().setEncryptionPubKey(Storage.NO_PASSWORD_KEY);
+                    walletForm.getStorage().setEncryptionPubKey(Storage.NO_PASSWORD_KEY, deleteBackups);
                     walletForm.saveAndRefresh();
                     EventManager.get().post(new RequestOpenWalletsEvent());
                 } catch (IOException | StorageException e) {
@@ -1108,10 +1115,6 @@ public class SettingsController extends WalletFormController implements Initiali
 
                         Wallet masterWallet = walletForm.getWallet().isMasterWallet() ? walletForm.getWallet() : walletForm.getWallet().getMasterWallet();
                         if(dlg.isChangePassword()) {
-                            if(dlg.isDeleteBackups()) {
-                                walletForm.deleteBackups();
-                            }
-
                             masterWallet.decrypt(key);
                             for(Wallet childWallet : masterWallet.getChildWallets()) {
                                 if(!childWallet.isNested()) {
@@ -1120,7 +1123,7 @@ public class SettingsController extends WalletFormController implements Initiali
                             }
 
                             //If a new password is not provided, re-encrypt with the existing key rather than leaving the wallet decrypted for the session
-                            if(!saveWallet(true, false)) {
+                            if(!saveWallet(true, false, dlg.isDeleteBackups())) {
                                 masterWallet.encrypt(key);
                                 for(Wallet childWallet : masterWallet.getChildWallets()) {
                                     if(!childWallet.isNested()) {
@@ -1131,17 +1134,13 @@ public class SettingsController extends WalletFormController implements Initiali
                             return;
                         }
 
-                        if(dlg.isDeleteBackups()) {
-                            walletForm.deleteBackups();
-                        }
-
                         masterWallet.encrypt(key);
                         for(Wallet childWallet : masterWallet.getChildWallets()) {
                             if(!childWallet.isNested()) {
                                 childWallet.encrypt(key);
                             }
                         }
-                        walletForm.getStorage().setEncryptionPubKey(encryptionPubKey);
+                        walletForm.getStorage().setEncryptionPubKey(encryptionPubKey, deleteBackups || dlg.isDeleteBackups());
                         walletForm.saveAndRefresh();
                         EventManager.get().post(new RequestOpenWalletsEvent());
                     } catch (Exception e) {

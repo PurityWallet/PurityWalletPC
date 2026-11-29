@@ -25,10 +25,14 @@ public class WalletPasswordDialog extends Dialog<SecureString> {
     private boolean addingPassword;
 
     public WalletPasswordDialog(String walletName, PasswordRequirement requirement) {
-        this(walletName, requirement, false);
+        this(walletName, requirement, false, false);
     }
 
-    public WalletPasswordDialog(String walletName, PasswordRequirement requirement, boolean suggestChangePassword) {
+    public WalletPasswordDialog(String walletName, PasswordRequirement requirement, boolean suggestChangePassword, boolean backupSupported) {
+        this(walletName, requirement, suggestChangePassword, backupSupported, backupSupported);
+    }
+
+    public WalletPasswordDialog(String walletName, PasswordRequirement requirement, boolean suggestChangePassword, boolean backupSupported, boolean backupsDeletable) {
         this.requirement = requirement;
         this.password = new ViewPasswordField();
         this.passwordConfirm = new ViewPasswordField();
@@ -63,12 +67,18 @@ public class WalletPasswordDialog extends Dialog<SecureString> {
             changePassword.setSelected(suggestChangePassword);
         }
 
-        if(requirement == PasswordRequirement.UPDATE_EMPTY || requirement == PasswordRequirement.UPDATE_SET) {
+        if(backupSupported && (requirement == PasswordRequirement.UPDATE_EMPTY || requirement == PasswordRequirement.UPDATE_SET)) {
             backupExisting.managedProperty().bind(backupExisting.visibleProperty());
             deleteBackups.managedProperty().bind(deleteBackups.visibleProperty());
             deleteBackups.visibleProperty().bind(backupExisting.visibleProperty().not());
             content.getChildren().addAll(backupExisting, deleteBackups);
             backupExisting.setSelected(true);
+            deleteBackups.setSelected(true);
+        } else if(backupsDeletable && (requirement == PasswordRequirement.UPDATE_EMPTY || requirement == PasswordRequirement.UPDATE_SET)) {
+            //A wallet outside the wallets folder takes no new backups, but may still have ones made there before
+            deleteBackups.managedProperty().bind(deleteBackups.visibleProperty());
+            deleteBackups.visibleProperty().bind(backupExisting.visibleProperty().not());
+            content.getChildren().add(deleteBackups);
             deleteBackups.setSelected(true);
         }
 

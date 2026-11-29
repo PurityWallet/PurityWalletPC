@@ -24,6 +24,7 @@ import com.sparrowwallet.drongo.protocol.ScriptType;
 import com.sparrowwallet.drongo.protocol.Sha256Hash;
 import com.sparrowwallet.drongo.protocol.Transaction;
 import com.sparrowwallet.drongo.psbt.PSBT;
+import com.sparrowwallet.drongo.silentpayments.InvalidSilentPaymentException;
 import com.sparrowwallet.drongo.uri.BitcoinURI;
 import com.sparrowwallet.sparrow.control.TrayManager;
 import com.sparrowwallet.sparrow.event.*;
@@ -738,6 +739,19 @@ public class AppServices {
         return walletForms;
     }
 
+    public static void verifySilentPaymentScripts(Wallet signingWallet, PSBT psbt) throws InvalidSilentPaymentException {
+        if(signingWallet != null) {
+            signingWallet.verifySilentPaymentScripts(psbt);
+        } else if(psbt != null && psbt.hasSilentPaymentOutputs()) {
+            //A PSBT has no signing wallet until it is finalized, so its outputs are proven against the open wallet providing all of its inputs
+            Optional<Wallet> optInputWallet = get().getOpenWallets().keySet().stream()
+                    .filter(wallet -> wallet.getSigningNodes(psbt).size() == psbt.getPsbtInputs().size()).findFirst();
+            if(optInputWallet.isPresent()) {
+                optInputWallet.get().verifySilentPaymentScripts(psbt);
+            }
+        }
+    }
+
     public Wallet getWallet(String walletId) {
         return getOpenWallets().entrySet().stream().filter(entry -> entry.getValue().getWalletId(entry.getKey()).equals(walletId)).map(Map.Entry::getKey).findFirst().orElse(null);
     }
@@ -1310,11 +1324,16 @@ public class AppServices {
 
     private static Wallet selectWallet(List<PolicyType> policyTypes, List<ScriptType> scriptTypes, boolean taprootAllowed, boolean privateKeysRequired, String actionDescription, boolean alwaysAsk) {
         Wallet wallet = null;
-        List<Wallet> wallets = get().getOpenWallets().keySet().stream().filter(w -> w.isValid() && policyTypes.contains(w.getPolicyType()) && scriptTypes.contains(w.getScriptType())
+        List<Wallet> eligibleWallets = get().getOpenWallets().keySet().stream().filter(w -> w.isValid() && policyTypes.contains(w.getPolicyType()) && scriptTypes.contains(w.getScriptType())
                 && (!privateKeysRequired || w.getKeystores().stream().allMatch(Keystore::hasPrivateKey))).collect(Collectors.toList());
-        if(wallets.isEmpty()) {
+        Set<Wallet> lockedWallets = get().walletWindows.values().stream().flatMap(List::stream).filter(walletTabData -> walletTabData.getWalletForm().isLocked())
+                .map(WalletTabData::getWallet).collect(Collectors.toSet());
+        List<Wallet> wallets = eligibleWallets.stream().filter(w -> !lockedWallets.contains(w)).collect(Collectors.toList());
+        if(eligibleWallets.isEmpty()) {
             boolean taprootOpen = get().getOpenWallets().keySet().stream().anyMatch(w -> w.getScriptType() == ScriptType.P2TR);
             showErrorDialog("No wallet available", "Open a" + (taprootOpen && !taprootAllowed ? " non-Taproot" : "") + (privateKeysRequired ? " software" : "") + " wallet to " + actionDescription + ".");
+        } else if(wallets.isEmpty()) {
+            showErrorDialog("Wallet locked", "Unlock a wallet to " + actionDescription + ".");
         } else if(wallets.size() == 1 && !alwaysAsk) {
             wallet = wallets.iterator().next();
         } else {
@@ -1454,6 +1473,15 @@ public class AppServices {
     public void feesUpdated(FeeRatesUpdatedEvent event) {
         targetBlockFeeRates = event.getTargetBlockFeeRates();
         nextBlockMedianFeeRate = event.getNextBlockMedianFeeRate();
+    }
+
+    @Subscribe
+    public void walletPasswordChangeFailed(WalletPasswordChangeFailedEvent event) {
+        //Removing a password writes the wallet first, so its changes are saved under the password the file keeps
+        String consequence = event.isPasswordRemoved() ? "The wallet file still has its previous password, and changes to the wallet continue to be saved with it."
+                : "The wallet file keeps its previous password, and changes to the wallet cannot be saved until the password has been changed.";
+        String content = event.getException().getMessage() + "\n\n" + consequence;
+        Platform.runLater(() -> showErrorDialog("Error saving " + event.getWallet().getMasterName(), content));
     }
 
     @Subscribe

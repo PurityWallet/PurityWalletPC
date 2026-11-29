@@ -1805,7 +1805,9 @@ public class AppController implements Initializable {
 
             File oldWalletFile = renamedWallets.remove(storage.getWalletFile());
             if(oldWalletFile != null) {
-                deleteStorage(new Storage(oldWalletFile), false);
+                Storage oldStorage = new Storage(oldWalletFile);
+                oldStorage.renameBackups(storage);
+                deleteStorage(oldStorage, false);
             }
         } else {
             for(Tab walletTab : tabs.getTabs()) {
@@ -2100,6 +2102,17 @@ public class AppController implements Initializable {
             }
 
             try {
+                AppServices.verifySilentPaymentScripts(null, psbt);
+            } catch(InvalidSilentPaymentException e) {
+                Optional<ButtonType> result = AppServices.showWarningDialog("Unverified Silent Payment Outputs",
+                        "The silent payments outputs of this PSBT cannot be verified, so it cannot be signed, exported or broadcast. These outputs may not pay the addresses they are shown as paying.\n\n" +
+                        e.getMessage() + "\n\nOpen the transaction to inspect it?", ButtonType.YES, ButtonType.NO);
+                if(result.isEmpty() || result.get() != ButtonType.YES) {
+                    return;
+                }
+            }
+
+            try {
                 psbt.verifySigHashes();
             } catch(PSBTSignatureException e) {
                 Optional<ButtonType> result = AppServices.showWarningDialog("Non-Default Sighash",
@@ -2206,7 +2219,7 @@ public class AppController implements Initializable {
                 try {
                     PSBT combinedPsbt = currentPsbt.verifyCombinedSignatures(psbt);
                     //A combine can resolve a silent payment output script, which is only valid if the metadata provided with it proves the claimed address
-                    verifySilentPaymentScripts(transactionTabData.getTransactionData().getSigningWallet(), combinedPsbt);
+                    AppServices.verifySilentPaymentScripts(transactionTabData.getTransactionData().getSigningWallet(), combinedPsbt);
                     currentPsbt.combine(psbt);
                     setTabName(tab, name);
                     EventManager.get().post(new PSBTCombinedEvent(currentPsbt));
@@ -2234,19 +2247,13 @@ public class AppController implements Initializable {
 
     private boolean verifyPSBT(Wallet signingWallet, PSBT psbt) {
         try {
-            verifySilentPaymentScripts(signingWallet, psbt);
+            AppServices.verifySilentPaymentScripts(signingWallet, psbt);
         } catch(InvalidSilentPaymentException e) {
             showErrorDialog("Unverified Silent Payment Outputs", e.getMessage());
             return false;
         }
 
         return true;
-    }
-
-    private void verifySilentPaymentScripts(Wallet signingWallet, PSBT psbt) throws InvalidSilentPaymentException {
-        if(signingWallet != null) {
-            signingWallet.verifySilentPaymentScripts(psbt);
-        }
     }
 
     private boolean verifyTransactionContext(PSBT contextPsbt, Transaction transaction, PSBT psbt, String source) {
@@ -2469,7 +2476,9 @@ public class AppController implements Initializable {
     }
 
     private void deleteWallet(WalletForm selectedWalletForm) {
-        Optional<ButtonType> optButtonType = AppServices.showWarningDialog("Delete " + selectedWalletForm.getWallet().getMasterName() + "?", "The wallet file and any backups will be deleted. Are you sure?", ButtonType.NO, ButtonType.YES);
+        boolean deletesBackups = selectedWalletForm.getStorage().isInWalletsDir() || selectedWalletForm.getStorage().hasBackups();
+        Optional<ButtonType> optButtonType = AppServices.showWarningDialog("Delete " + selectedWalletForm.getWallet().getMasterName() + "?",
+                "The wallet file" + (deletesBackups ? " and any backups" : "") + " will be deleted. Are you sure?", ButtonType.NO, ButtonType.YES);
         if(optButtonType.isPresent() && optButtonType.get() == ButtonType.YES) {
             Storage storage = selectedWalletForm.getStorage();
             if(selectedWalletForm.getMasterWallet().isEncrypted()) {

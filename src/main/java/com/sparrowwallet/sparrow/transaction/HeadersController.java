@@ -292,6 +292,7 @@ public class HeadersController extends TransactionFormController implements Init
         tx.setLocktime(locktime);
         if(headersForm.getPsbt() != null) {
             headersForm.getPsbt().setFallbackLocktime(locktime);
+            tx.setLocktime(headersForm.getPsbt().getTransaction().getLocktime());
         }
     }
 
@@ -319,14 +320,15 @@ public class HeadersController extends TransactionFormController implements Init
 
         locktimeToggleGroup.selectedToggleProperty().addListener((ov, old_toggle, new_toggle) -> {
             if(locktimeToggleGroup.getSelectedToggle() != null) {
+                //The first selection shows the locktime the transaction already has, so neither it nor a PSBT's fallback locktime is written until the selection changes
                 String selection = locktimeToggleGroup.getSelectedToggle().getUserData().toString();
                 if(selection.equals("none")) {
                     locktimeFieldset.getChildren().remove(locktimeDateField);
                     locktimeFieldset.getChildren().remove(locktimeBlockField);
                     locktimeFieldset.getChildren().remove(locktimeNoneField);
                     locktimeFieldset.getChildren().add(locktimeNoneField);
-                    setTransactionLocktime(tx, 0);
                     if(old_toggle != null) {
+                        setTransactionLocktime(tx, 0);
                         EventManager.get().post(new TransactionChangedEvent(tx));
                     }
                 } else if(selection.equals("block")) {
@@ -338,8 +340,8 @@ public class HeadersController extends TransactionFormController implements Init
                     if(block != null) {
                         locktimeCurrentHeight.setVisible(headersForm.isEditable() && AppServices.getCurrentBlockHeight() != null && block < AppServices.getCurrentBlockHeight());
                         futureBlockWarning.setVisible(AppServices.getCurrentBlockHeight() != null && block > AppServices.getCurrentBlockHeight());
-                        setTransactionLocktime(tx, block);
                         if(old_toggle != null) {
+                            setTransactionLocktime(tx, block);
                             EventManager.get().post(new TransactionChangedEvent(tx));
                         }
                     }
@@ -352,8 +354,8 @@ public class HeadersController extends TransactionFormController implements Init
                     if(date != null) {
                         locktimeDate.setDateTimeValue(date);
                         futureDateWarning.setVisible(date.isAfter(LocalDateTime.now()));
-                        setTransactionLocktime(tx, date.atZone(ZoneId.systemDefault()).toEpochSecond());
                         if(old_toggle != null) {
+                            setTransactionLocktime(tx, date.atZone(ZoneId.systemDefault()).toEpochSecond());
                             EventManager.get().post(new TransactionChangedEvent(tx));
                         }
                     }
@@ -871,7 +873,9 @@ public class HeadersController extends TransactionFormController implements Init
     private void updateEditable(boolean editable) {
         version.setDisable(!editable);
 
-        boolean locktimeEnabled = editable && headersForm.getTransaction().isLocktimeSequenceEnabled();
+        boolean requiredLocktime = headersForm.getPsbt() != null
+                && headersForm.getPsbt().getPsbtInputs().stream().anyMatch(psbtInput -> psbtInput.getRequiredTimeLocktime() != null || psbtInput.getRequiredHeightLocktime() != null);
+        boolean locktimeEnabled = editable && headersForm.getTransaction().isLocktimeSequenceEnabled() && !requiredLocktime;
         locktimeNoneType.setDisable(!locktimeEnabled);
         locktimeBlockType.setDisable(!locktimeEnabled);
         locktimeDateType.setDisable(!locktimeEnabled);
@@ -1363,7 +1367,7 @@ public class HeadersController extends TransactionFormController implements Init
             try {
                 PSBT combinedPsbt = headersForm.getPsbt().verifyCombinedSignatures(signedPsbt);
                 //A device can resolve a silent payment output script, which is only valid if the metadata provided with it proves the claimed address
-                verifySilentPaymentScripts(headersForm.getSigningWallet(), combinedPsbt);
+                AppServices.verifySilentPaymentScripts(headersForm.getSigningWallet(), combinedPsbt);
                 headersForm.getPsbt().combine(signedPsbt);
                 EventManager.get().post(new PSBTCombinedEvent(headersForm.getPsbt()));
             } catch(PSBTSignatureException e) {
@@ -1376,19 +1380,13 @@ public class HeadersController extends TransactionFormController implements Init
 
     private boolean verifyPSBT(Wallet signingWallet, PSBT psbt) {
         try {
-            verifySilentPaymentScripts(signingWallet, psbt);
+            AppServices.verifySilentPaymentScripts(signingWallet, psbt);
         } catch(InvalidSilentPaymentException e) {
             showErrorDialog("Unverified Silent Payment Outputs", e.getMessage());
             return false;
         }
 
         return true;
-    }
-
-    private void verifySilentPaymentScripts(Wallet signingWallet, PSBT psbt) throws InvalidSilentPaymentException {
-        if(signingWallet != null) {
-            signingWallet.verifySilentPaymentScripts(psbt);
-        }
     }
 
     private void updateSignedKeystores(Wallet signingWallet) {

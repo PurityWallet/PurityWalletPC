@@ -275,6 +275,27 @@ Built with Temurin 25.0.2+10 and Gradle 9.1.0. drongo moves `13059eb` → `aa75a
   - The Linux x86_64 app image links tern and the Jetty client as named modules, keeps only the linux-libc/x86_64 Tor resources, and its launcher reports `PurityWallet 1.2.0`.
 - Not run here: the Windows MSI and macOS DMG builds (PR CI), `:verifyCheckpoint` (Purity header validation keeps its application-owned checkpoints), and hardware-wallet signing.
 
+### Batch 3 results — 2026-11-28
+Built with Temurin 25.0.2+10 and Gradle 9.1.0 on the batch 2 pins. See [TASK-025](tasks/TASK-025.md).
+
+- A desktop test that a locked wallet is not offered for the About donation was added first. It failed, because the selection dialog offered the locked wallet, and passes after `4447969`.
+- Cherry-picked in upstream order: `abb1c2c`, `e7ad60b`, `2529bd7`, `e31af45`, `2bf2830`, `a50cb06`, `ddb486d`, `51d01d9`, `97ed5bb`, `f4d53da`, `389ac27`, `7df6f35`, `1f5993b`, `2443af4`, `a7ccc7d`, `44e7ee9`, `4d3acfe`, `ebd3bda`, `f48f577`, `9b566c1`, `37ea7b9`, `26e6705`, `8f4b70e`, `4acaaca`, `0f9d99f`, `c1d4fee`, `97742ca`, `6a00016`, `0d4f148`, `539fbfc` and `4447969`.
+- Adaptations:
+  - `2529bd7` merges the Flyway 13.12.1 and OpenTelemetry BOM verification entries into this project's metadata.
+  - `2bf2830` leaves out the screen reader label that upstream added earlier (`96a82ff`, batch 6).
+  - `a7ccc7d` keeps this project's `getOpenWalletForms` beside the new method.
+  - `44e7ee9` keeps this project's locktime toggle handling, as upstream's comes with `bd8c9a7` in batch 6. Its `TransactionDataTest` holds only its own test; the shared tests arrive with `9673591` in batch 5.
+  - `9b566c1` formats the fee rate with `formatSatsValue`, because the unit format helper it uses comes with `26765f2`.
+  - `389ac27` keeps drongo at `aa75a9b`.
+  - `walletNamePunctuation`, added by `2bf2830`, failed in the Windows CI job. A backslash separates folders there, so a refused name can leave the folder that `Storage` creates for it. The test now requires that refused names leave no file, and a name with a forward slash reproduces the case on every platform.
+- No Sparrow-branded UI text is added.
+- Under strict dependency verification and a UTF-8 locale, with Maven Central read through Google's mirror, `xvfb-run ./gradlew :test :desktopTest :jpackageImage` passed 487 regression tests and 18 desktop tests. Seven tests were skipped: the 2 platform-specific skips of earlier batches, and 5 `DbPersistenceTest` cases from `97ed5bb`, which need folder permissions to be enforced and are skipped here because the build ran as root.
+- All 21 packaging checks pass. The Linux x86_64 app image reports `PurityWallet 1.2.0`.
+- Wallet file compatibility was checked between the batch 2 build (Flyway 9.22.3) and this one (Flyway 13.12.1), for a wallet with and one without a password:
+  - Files created by the batch 2 build open and save in this build, then open again in the batch 2 build with the saved change.
+  - Files created by this build open in the batch 2 build.
+- Not run here: the Windows MSI and macOS DMG builds (PR CI), and hardware-wallet signing.
+
 ### Upstream commits
 Each subject is upstream's. "Cherry-pick" shows the result of the in-order simulation described above.
 
