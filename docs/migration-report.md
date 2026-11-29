@@ -233,12 +233,16 @@ All checks ran in a temporary worktree; no project branch was changed.
 - **Data formats**: `485eddb` adds wallet database migration V11, and `2529bd7` upgrades Flyway 9.22.3 → 13.12.1. Flyway ignores future migrations by default, so older releases still open migrated wallets; both still need wallet open and migration checks.
 - **Not applicable**: upstream version bumps (`22655a1`, `72182ee`), CoinGecko rates (`646a11d`), testnet5 and libbitcoin servers (`c21a458`, `77b1b50`), and upstream documentation and housekeeping (`6a83c9a`, `1ebbc57`).
 
+### Decisions — 2026-11-28
+- The drongo and lark pins may move to upstream revisions; batch 2 does so.
+- Tor stays at 0.4.9.5 from the kmp-tor project. Upstream's Tor 0.4.9.16 from `com.sparrowwallet` is not adopted.
+
 ### Batches
 | Batch | Content | Notes |
 |---|---|---|
 | 1 | Tor 0.4.9.5, JavaFX 27.0.1 with its regression fixes, Jackson 2.21.8 | TASK-023; the JDK is TASK-022 |
 | 2 | drongo and lark pins with the Sparrow commits that need them | Needs the pin decision |
-| 3 | Wallet file and key handling | Mostly clean |
+| 3 | Wallet file and key handling | Mostly clean; `389ac27` builds on the Flyway 13 upgrade `2529bd7` |
 | 4 | Privacy and network | `71cd1c7` and `58010d5` need adaptation |
 | 5 | Server robustness and SPV | Requires `:verifyCheckpoint`; `ebf0484` keeps `puritywallet.log` |
 | 6 | Other fixes and accessibility | Accessibility commits depend on each other; bring them in order |
@@ -253,6 +257,23 @@ Built with Temurin 25.0.2+10 (the JDK update stays with TASK-022), Gradle 9.1.0,
 - In the verified `resource-lib-tor-gpl-jvm-409.5.0` jar, the Tor libraries for Linux x86_64, macOS arm64 and Windows x64 all carry the version string `0.4.9.5`. The string was read without running the libraries.
 - `:jpackageImage` built the Linux x86_64 app image. Its runtime contains JavaFX 27.0.1+5 and only the linux-libc/x86_64 Tor resources. With an isolated home, the launcher reports `PurityWallet 1.2.0`.
 - Not run here: the Windows MSI and macOS DMG builds (PR CI), `:verifyCheckpoint` (no network code changed), and camera or macOS save dialog checks on real hardware.
+
+### Batch 2 results — 2026-11-28
+Built with Temurin 25.0.2+10 and Gradle 9.1.0. drongo moves `13059eb` → `aa75a9b` and lark `fdcf5a0` → `631ddbe`, the upstream pins. See [TASK-024](tasks/TASK-024.md).
+
+- A test that testnet5 offers no public servers was added first; it could not compile against the old drongo, which has no testnet5. It passes now.
+- One commit adds the verification entries the new pins need, copied from upstream: pgpainless 1.7.8 (`62b2f7e`), Jetty 12.1.15 and its BOMs (`3ca7c4b`), the pgpainless 1.7.8 trusted key, and the Jetty release signing key `4DB5EA09F2E3C800`. Verification stays strict.
+- Cherry-picked in upstream order: `f9bf2c4` and `ac1ea56` (needed by `9ab8e0b`), then the commits that move the drongo pin: `9ab8e0b`, `d156f00`, `fb0e585`, `0b0e0e1`, `c430f8a`, `8717f31`, `0aaec9c`, `689f9fb`, `7713221`, `98173c6`, `418e726`, `6bcd4f2`, `002b1b5`, `3d2fbac`, `9b998a7`, `08f3251`, `c1fbc8a` and `89e1a37`.
+  - `d156f00` and `3d2fbac` keep the PurityWallet name in their warnings.
+  - Left out: `62b2f7e` (verification only, covered above), and the Sparrow sides of `26765f2` (unit format) and `c21a458` (testnet5 and libbitcoin servers). Their drongo changes arrive with the later pins.
+  - `389ac27` moves to batch 3, because its fix builds on the `validateStore` of the Flyway 13 upgrade `2529bd7`.
+- One commit moves lark to `631ddbe` and tern to 1.1.4, and, as in `96c3ef6`, drops the merged module's use of the Jetty `HttpFieldPreEncoder` service. With tern 1.1, Jetty is linked as its own modules. The Core RPC, PayNym avatar and Maven Central coordinate changes of `96c3ef6`, `5cc8e9b` and `806358e` stay for later batches.
+- `c7c8409` then removes the Jackson 2.21.1 verification entries.
+- The batch adds no Sparrow-branded UI text.
+- Results, under strict dependency verification and a UTF-8 locale, with Maven Central read through Google's mirror as in batch 1:
+  - `xvfb-run ./gradlew :test :desktopTest :jpackageImage :drongo:test :lark:test` passed 448 regression tests (2 platform-specific skips), 17 desktop tests, 652 drongo tests and 27 lark tests.
+  - The Linux x86_64 app image links tern and the Jetty client as named modules, keeps only the linux-libc/x86_64 Tor resources, and its launcher reports `PurityWallet 1.2.0`.
+- Not run here: the Windows MSI and macOS DMG builds (PR CI), `:verifyCheckpoint` (Purity header validation keeps its application-owned checkpoints), and hardware-wallet signing.
 
 ### Upstream commits
 Each subject is upstream's. "Cherry-pick" shows the result of the in-order simulation described above.

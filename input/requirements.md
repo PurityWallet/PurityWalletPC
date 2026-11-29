@@ -94,7 +94,8 @@ This amends REQ-011 and REQ-014: for PWC, the legacy-chain check and replay ackn
 ## REQ-018: Upstream Sparrow security sync — adopted
 Compare this fork with upstream Sparrow Wallet (`sparrowwallet/sparrow` master and its drongo and lark pins) from fork point `d61b2a6`, record the analysis in the migration report, and bring upstream changes in by batches, security fixes first.
 - Bring upstream commits in by cherry-pick, recording each upstream commit. Resolve conflicts so that PurityWallet branding, Purity network defaults and header validation, the removed fiat, external fee and update services, REQ-011 and PWC behaviour are kept.
-- Moving the drongo or lark pin is a separate decision and is not part of batch 1. Dependency sources stay unmodified.
+- Decision (2026-11-28): the drongo and lark pins may move to upstream revisions. Batch 1 keeps them; batch 2 moves them. Dependency sources stay unmodified.
 - Batch 1, bundled runtime libraries: Tor 0.4.9.5 from the kmp-tor project's resources (409.5.0), JavaFX 27.0.1 with the upstream fixes for its regressions (QR camera preview, macOS save dialog extensions, macOS texture size), and Jackson 2.21.8. The bundled JDK update is handled separately by TASK-022.
-- Upstream takes Tor 0.4.9.16 from resources republished under `com.sparrowwallet`. Switching the publisher of the bundled Tor binaries needs a separate decision.
+- Decision (2026-11-28): Tor stays at 0.4.9.5 from the kmp-tor project's resources. Upstream's Tor 0.4.9.16, republished under `com.sparrowwallet`, is not adopted.
+- Batch 2, the upstream drongo `aa75a9b` and lark `631ddbe` pins with the Sparrow commits that move the drongo pin, and tern 1.1.4 as the new lark requires. The Sparrow sides of `26765f2` (unit format), `c21a458` (testnet5 and libbitcoin servers), `96c3ef6` and `5cc8e9b` (Core RPC and PayNym avatars over tern) and `806358e` (Maven Central coordinates) are left to later batches. Testnet5, which the new drongo adds, must not start as a Purity network or offer public servers.
 - Acceptance: dependency verification stays strict, and the regression, desktop and packaging tests pass.

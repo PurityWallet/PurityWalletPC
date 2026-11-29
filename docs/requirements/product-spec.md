@@ -160,8 +160,9 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 | Item | Specification |
 |---|---|
 | Kept behaviour | PurityWallet branding, Purity network defaults and header validation, removed fiat, external fee and update services, REQ-011 legacy-chain checks, PWC |
-| Dependencies | drongo and lark sources are not modified; moving their pins is a separate decision, not part of batch 1 |
+| Dependencies | drongo and lark sources are not modified; their pins move to upstream revisions in batch 2 (decision of 2026-11-28) |
 | Batch 1 | Tor 0.4.9.5 (`io.matthewnelson.kmp-tor` resources 409.5.0), JavaFX 27.0.1 with the upstream QR camera, macOS save dialog and macOS texture size fixes, Jackson 2.21.8 |
 | Bundled JDK | Updated separately by TASK-022 |
-| Tor 0.4.9.16 | Upstream takes it from resources republished under `com.sparrowwallet`; adopting it needs a separate decision |
+| Tor 0.4.9.16 | Not adopted (decision of 2026-11-28): upstream takes it from resources republished under `com.sparrowwallet`; Tor stays at 0.4.9.5 from kmp-tor |
+| Batch 2 | drongo `aa75a9b` and lark `631ddbe` (the upstream pins), the Sparrow commits that move the drongo pin, tern 1.1.4; testnet5 cannot start and offers no public servers |
 | Acceptance | Strict dependency verification; regression, desktop and packaging tests pass |

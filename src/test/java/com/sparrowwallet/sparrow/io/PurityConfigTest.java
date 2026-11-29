@@ -82,7 +82,7 @@ class PurityConfigTest {
 
     @Test
     void nonMainnetDoesNotOfferBitcoinPublicPeers() {
-        for(Network network : new Network[]{Network.TESTNET, Network.TESTNET4, Network.REGTEST}) {
+        for(Network network : new Network[]{Network.TESTNET, Network.TESTNET4, Network.TESTNET5, Network.REGTEST}) {
             Network.set(network);
             assertTrue(PublicElectrumServer.getServers().isEmpty());
             assertNull(new Config().getPublicElectrumServer());
