@@ -283,6 +283,7 @@ Built with Temurin 25.0.2+10 and Gradle 9.1.0 on the batch 2 pins. See [TASK-025
   - `44e7ee9` keeps this project's locktime toggle handling, as upstream's comes with `bd8c9a7` in batch 6. Its `TransactionDataTest` holds only its own test; the shared tests arrive with `9673591` in batch 5.
   - `9b566c1` formats the fee rate with `formatSatsValue`, because the unit format helper it uses comes with `26765f2`.
   - `389ac27` keeps drongo at `aa75a9b`.
+  - `walletNamePunctuation`, added by `2bf2830`, failed in the Windows CI job. A backslash separates folders there, so a refused name can leave the folder that `Storage` creates for it. The test now requires that refused names leave no file, and a name with a forward slash reproduces the case on every platform.
 - No Sparrow-branded UI text is added.
 - Under strict dependency verification and a UTF-8 locale, with Maven Central read through Google's mirror, `xvfb-run ./gradlew :test :desktopTest :jpackageImage` passed 487 regression tests and 18 desktop tests. Seven tests were skipped: the 2 platform-specific skips of earlier batches, and 5 `DbPersistenceTest` cases from `97ed5bb`, which need folder permissions to be enforced and are skipped here because the build ran as root.
 - All 21 packaging checks pass. The Linux x86_64 app image reports `PurityWallet 1.2.0`.
