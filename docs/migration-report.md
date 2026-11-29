@@ -206,6 +206,10 @@ Signet legacy acceptance passed 388 Java regressions, 7 desktop tests (with repl
 
 The updated local arm64 package is `build/macos-release/puritywallet-1.1.1-signet-legacy-macos-arm64.dmg`, SHA-256 `35317568df8093da2b2ba2a8dc5d4f9be03f147838e8cd49481d25efa06bc93d`. Embedded legacy-checker bytecode matches the tested class. The DMG passed checksum, mounted version/architecture/shortcut and deep/strict ad hoc signature checks, then was detached. This is local acceptance only; no commit, push, hosted CI, Intel build or Chrome verdict is claimed.
 
+## Bundled Java update — 2026-11-22
+
+The packaging JDK is Eclipse Temurin `25.0.5.1+2`. Adoptium reports this release to the pinned `setup-java` action as `25.0.5+100000002.0.LTS`, which selects the exact build for each supported target. Local builds use the matching Adoptium archive. Gradle `9.1.0` and Drongo `13059ebc2979640b30bc1534b4584e2191578672` continue to build the runtime image and application. See [TASK-022](tasks/TASK-022.md) for validation.
+
 ## Upstream Sparrow comparison — 2026-11-28 (REQ-018)
 
 The fork point is upstream `d61b2a6` (2026-10-26). Upstream `sparrowwallet/sparrow` master at `114389b` (2026-11-26) has 185 further commits. Its drongo pin `aa75a9b` is 25 commits ahead of the locked `13059eb`, and its lark pin `631ddbe` is 6 commits ahead of `fdcf5a0`. 27 of the Sparrow commits also move the drongo or lark pin.
