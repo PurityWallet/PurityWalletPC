@@ -12,6 +12,7 @@ import com.sparrowwallet.sparrow.control.UtxosTreeTable;
 import com.sparrowwallet.sparrow.net.LegacyUtxoChecker;
 import com.sparrowwallet.sparrow.net.LegacyUtxoChecker.Status;
 import com.sparrowwallet.sparrow.net.LegacyUtxoChecker.Utxo;
+import com.sparrowwallet.sparrow.net.ServerType;
 import com.sparrowwallet.sparrow.wallet.*;
 import javafx.concurrent.Service;
 import javafx.concurrent.Task;
@@ -19,6 +20,7 @@ import com.sparrowwallet.sparrow.event.SendActionEvent;
 import com.sparrowwallet.sparrow.event.SendPaymentsEvent;
 import com.sparrowwallet.sparrow.io.CaravanMultisig;
 import com.sparrowwallet.sparrow.io.Config;
+import com.sparrowwallet.sparrow.io.Server;
 import com.sparrowwallet.sparrow.io.Storage;
 import com.sparrowwallet.sparrow.settings.GeneralSettingsController;
 import com.sparrowwallet.sparrow.wallet.WalletForm;
@@ -41,6 +43,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
+import java.net.URI;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -222,6 +225,34 @@ class PurityDesktopTest {
         assertEquals(List.of("Wallet locked"), alerts);
         assertTrue(recorder.actions.isEmpty());
         assertTrue(recorder.payments.isEmpty());
+    }
+
+    @Test
+    void lnurlAuthIsRefusedWhileInternalTorStarts() throws Exception {
+        Config config = Config.get();
+        ServerType serverType = config.getServerType();
+        Server electrumServer = config.getElectrumServer();
+        boolean useProxy = config.isUseProxy();
+        try {
+            onFx(() -> {
+                config.setServerType(ServerType.ELECTRUM_SERVER);
+                config.setElectrumServer(new Server("tcp://purityexampleonionserveraddress0000000000000000000000.onion:50001"));
+                config.setUseProxy(false);
+                var openUri = AppServices.class.getDeclaredMethod("openURI", URI.class);
+                openUri.setAccessible(true);
+                openUri.invoke(null, new URI("lightning:LNURL1DP68GURN8GHJ7UM9WFMXJCM99E3K7MF0V9CXJ0M385EKVCENXC6R2C35XVUKXEFCV5MKVV34X5EKZD3EV56NYD3HXQURZEPEXEJXXEPNXSCRVWFNV9NXZCN9XQ6XYEFHVGCXXCMYXYMNSERXFQ5FNS"));
+                return null;
+            });
+            onFx(() -> null);
+            assertEquals(List.of("Tor Not Running"), alerts);
+        } finally {
+            onFx(() -> {
+                config.setServerType(serverType);
+                config.setElectrumServer(electrumServer);
+                config.setUseProxy(useProxy);
+                return null;
+            });
+        }
     }
 
     @Test
