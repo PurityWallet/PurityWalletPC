@@ -60,6 +60,8 @@ public class WalletForm {
     private boolean spSubscriptionHeld;
     private boolean spPendingRefresh;
 
+    private boolean closed;
+
     private final BooleanProperty lockedProperty = new SimpleBooleanProperty(false);
 
     private final Disposable refreshNodesDisposable;
@@ -155,6 +157,11 @@ public class WalletForm {
     }
 
     public void refreshHistory(Integer blockHeight, List<Wallet> filterToWallets, Set<WalletNode> nodes) {
+        //A refresh queued before the wallet was closed would otherwise subscribe it again
+        if(closed) {
+            return;
+        }
+
         Wallet previousWallet = wallet.copy();
         if(wallet.isValid() && AppServices.isConnected()) {
             if(log.isDebugEnabled()) {
@@ -231,15 +238,27 @@ public class WalletForm {
         ElectrumServer.SilentPaymentScanService scanService = new ElectrumServer.SilentPaymentScanService(wallet, shouldHold, wallet.getNeededScanStart());
         scanService.setOnSucceeded(workerStateEvent -> {
             spScanInProgress = false;
+            if(closed) {
+                return;
+            }
+
             spSubscriptionHeld = true;
             if(scanService.getValue()) {
                 EventManager.get().post(new WalletHistoryFinishedEvent(wallet));
                 updateWallets(blockHeight, previousWallet);
+            } else {
+                //The payments a scan finds are added to the wallet before their history is fetched, and must be saved even where that fetch is not made
+                updateWallets(null, previousWallet);
             }
             firePendingRefreshIfRequested();
         });
         scanService.setOnFailed(workerStateEvent -> {
             spScanInProgress = false;
+            //Closing releases the subscription, which cancels the scan: that is not a history failure to report
+            if(closed) {
+                return;
+            }
+
             if(scanService.isReleasedHold()) {
                 spSubscriptionHeld = false;
             }
@@ -259,7 +278,7 @@ public class WalletForm {
         }
     }
 
-    private void handleHistoryFailed(Wallet previousWallet, Throwable exception) {
+    void handleHistoryFailed(Wallet previousWallet, Throwable exception) {
         if(exception instanceof AllHistoryChangedException) {
             if(getWallet().isMasterWallet() && getWallet().getKeystores().stream().anyMatch(Keystore::needsPassphrase)) {
                 Optional<ButtonType> optType = AppServices.showWarningDialog("Reopen " + getWallet().getMasterName() + "?",
@@ -293,6 +312,10 @@ public class WalletForm {
             }
 
             EventManager.get().post(new WalletHistoryFailedEvent(wallet, exception));
+
+            //A refresh can change the wallet before failing, as a silent payments scan does in adding the payments it finds before fetching their history.
+            //The next refresh copies a wallet already holding those changes and would not report them, so they are saved here, without advancing the block height
+            updateWallets(null, previousWallet);
         }
     }
 
@@ -767,7 +790,7 @@ public class WalletForm {
 
     @Subscribe
     public void walletUtxoStatusChanged(WalletUtxoStatusChangedEvent event) {
-        if(event.getWallet() == wallet) {
+        if(event.fromThisOrNested(wallet)) {
             Platform.runLater(() -> EventManager.get().post(new WalletDataChangedEvent(wallet)));
         }
     }
@@ -837,12 +860,14 @@ public class WalletForm {
     public void walletTabsClosed(WalletTabsClosedEvent event) {
         for(WalletTabData tabData : event.getClosedWalletTabData()) {
             if(tabData.getWalletForm() == this) {
+                closed = true;
                 EventManager.get().unregister(this);
                 disposeRefreshNodes();
                 if(walletTransactionsEntry != null) {
                     walletTransactionsEntry.unregisterForConfirmations();
                 }
                 for(WalletForm nestedWalletForm : nestedWalletForms) {
+                    nestedWalletForm.closed = true;
                     EventManager.get().unregister(nestedWalletForm);
                     nestedWalletForm.disposeRefreshNodes();
                     if(nestedWalletForm.walletTransactionsEntry != null) {

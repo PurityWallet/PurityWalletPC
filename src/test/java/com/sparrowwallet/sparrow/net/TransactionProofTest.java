@@ -239,6 +239,15 @@ public class TransactionProofTest {
         assertEquals(Set.of(reference(transaction, PROVEN_HEIGHT)), listener.getFailed());
     }
 
+    @Test
+    public void doesNotProveATransactionWithAnEmptyProof() throws Exception {
+        Transaction transaction = blockTransactions.getFirst();
+        server.serveEmptyProof(transaction, PROVEN_HEIGHT);
+
+        assertNull(new ElectrumServer().getProvenHeader(transaction.getTxId(), PROVEN_HEIGHT));
+        assertEquals(Set.of(reference(transaction, PROVEN_HEIGHT)), listener.getRefused());
+    }
+
     /**
      * A server that refuses once and proves on a retry is one momentarily unable to answer rather than one contradicting itself. The tab spends the
      * retry budget a wallet pass spends, so what recovers within it is never put to the user at all.
@@ -329,6 +338,31 @@ public class TransactionProofTest {
     }
 
     /**
+     * A transaction handed out before a reorg reached the wallet holding it still carries the block that was replaced, and is not shown as proven
+     * whichever object a form is redrawn from. Proven again against the block that replaced it, it carries that one. One carrying a block the store
+     * still holds is returned as it is, at a height a reorg this session has reached as well as below it.
+     */
+    @Test
+    public void doesNotCarryABlockAReorgHasReplaced() throws Exception {
+        Transaction transaction = blockTransactions.getFirst();
+        BlockHeader proven = chain.get(PROVEN_HEIGHT - 1);
+        BlockTransaction held = new BlockTransaction(transaction.getTxId(), PROVEN_HEIGHT, proven.getTimeAsDate(), 0L, transaction, proven.getHash());
+        assertSame(held, ElectrumServer.getProvenTransaction(held));
+        ElectrumServer.lastReorgForkHeight = PROVEN_HEIGHT - 1;
+        assertSame(held, ElectrumServer.getProvenTransaction(held));
+
+        List<BlockHeader> replacement = reorganiseStoreAbove(PROVEN_HEIGHT - 1);
+
+        BlockTransaction shown = ElectrumServer.getProvenTransaction(held);
+        assertFalse(ElectrumServer.isProven(shown));
+        assertEquals(PROVEN_HEIGHT, shown.getHeight());
+        assertNull(shown.getDate());
+
+        ElectrumServer.provenTransactionHeaders.put(transaction.getTxId() + ":" + PROVEN_HEIGHT, replacement.getFirst());
+        assertEquals(replacement.getFirst().getHash(), ElectrumServer.getProvenTransaction(held).getBlockHash());
+    }
+
+    /**
      * Only what was proven is remembered. A server that would not prove it is not necessarily the server that will be asked next, and caching the
      * refusal would outlast the connection that earned it. Refused for a whole budget here, since anything less is recovered from within one call.
      */
@@ -384,6 +418,53 @@ public class TransactionProofTest {
         assertEquals(Set.of(reference(transaction, 0)), nodeTransactionMap.values().iterator().next());
         assertEquals(Set.of(reference(transaction, PROVEN_HEIGHT)), listener.getFailed());
         assertTrue(listener.getRefused().isEmpty());
+    }
+
+    /**
+     * A server can report a transaction on a branch it has moved to before the tip of that branch is announced, leaving the store on the branch it
+     * replaced. The proof is checked against the server's chain before it is taken as false, and the store is brought onto that chain.
+     */
+    @Test
+    public void provesATransactionOnABranchNotYetAnnounced() throws Exception {
+        Wallet wallet = testWallet();
+        Transaction transaction = blockTransactions.getFirst();
+        server.serveTransaction(transaction);
+        server.serveProof(transaction, PROVEN_HEIGHT, 0);
+        reorganiseStoreAbove(PROVEN_HEIGHT - 1);
+        server.serveChain(chain);       //the server has moved back to the original branch, and has not yet announced its tip
+        Map<WalletNode, Set<BlockTransactionHash>> nodeTransactionMap = references(wallet, reference(transaction, PROVEN_HEIGHT));
+
+        ElectrumServer electrumServer = new ElectrumServer();
+        electrumServer.getReferencedTransactions(wallet, nodeTransactionMap);
+        electrumServer.postProofEvents(wallet);
+
+        BlockTransaction written = wallet.getWalletTransaction(transaction.getTxId());
+        assertEquals(PROVEN_HEIGHT, written.getHeight());
+        assertEquals(chain.get(PROVEN_HEIGHT - 1).getHash(), written.getBlockHash());
+        assertEquals(chain.get(PROVEN_HEIGHT - 1).getHash(), ElectrumServer.getHeaderStore().getHash(PROVEN_HEIGHT));
+        assertTrue(listener.getFailed().isEmpty());
+    }
+
+    /**
+     * A proof that does not match the stored header is checked against the server's chain, and a server that cannot be reached for that check has
+     * failed a call rather than shown the proof false: the pass fails, and nothing is reported against the server.
+     */
+    @Test
+    public void failsThePassWhereTheServersChainCannotBeFetchedForAProof() throws Exception {
+        Wallet wallet = testWallet();
+        Transaction transaction = blockTransactions.getFirst();
+        server.serveTransaction(transaction);
+        server.serveProof(transaction, PROVEN_HEIGHT, 0);
+        reorganiseStoreAbove(PROVEN_HEIGHT - 1);
+        server.serveChain(chain);
+        server.setHeadersFailure(new ElectrumServerRpcException("Connection lost"));
+        Map<WalletNode, Set<BlockTransactionHash>> nodeTransactionMap = references(wallet, reference(transaction, PROVEN_HEIGHT));
+
+        ElectrumServer electrumServer = new ElectrumServer();
+        assertThrows(ServerException.class, () -> electrumServer.getReferencedTransactions(wallet, nodeTransactionMap));
+        electrumServer.postProofEvents(wallet);
+
+        assertTrue(listener.getFailed().isEmpty());
     }
 
     /**
@@ -1104,13 +1185,7 @@ public class TransactionProofTest {
             @Override
             public void calculateNodeHistory(Wallet calculatingWallet, Map<WalletNode, Set<BlockTransactionHash>> nodeTransactionMap) {
                 try {
-                    HeaderStore store = ElectrumServer.getHeaderStore();
-                    store.truncate(PROVEN_HEIGHT - 1);
-                    BlockHeader previous = chain.get(PROVEN_HEIGHT - 2);
-                    for(int height = PROVEN_HEIGHT; height < CHAIN_LENGTH; height++) {
-                        previous = mineHeader(previous, Sha256Hash.ZERO_HASH, CHAIN_TIME + 100 + height);
-                        store.append(previous);
-                    }
+                    reorganiseStoreAbove(PROVEN_HEIGHT - 1);
                 } catch(Exception e) {
                     throw new IllegalStateException(e);
                 }
@@ -1280,6 +1355,29 @@ public class TransactionProofTest {
 
         assertEquals(Set.of(demoted), nodeTransactionMap.keySet());
         assertEquals(1, demoted.getTransactionOutputs().size());     //cache state only: the node's own outputs are untouched
+    }
+
+    /**
+     * Replaces the blocks the store holds above the given height with empty ones as far as it reached, returning those that replaced them.
+     */
+    private List<BlockHeader> reorganiseStoreAbove(int forkHeight) throws Exception {
+        HeaderStore store = ElectrumServer.getHeaderStore();
+        int tipHeight = store.getTipHeight();
+        store.truncate(forkHeight);
+        List<BlockHeader> replacement = new ArrayList<>();
+        BlockHeader previous = chain.get(forkHeight - 1);
+        for(int height = forkHeight + 1; height <= tipHeight; height++) {
+            previous = mineHeader(previous, Sha256Hash.ZERO_HASH, CHAIN_TIME + 100 + height);
+            store.append(previous);
+            replacement.add(previous);
+        }
+
+        //The store follows the server, so the server serves the chain the store has been reorganised onto
+        List<BlockHeader> servedChain = new ArrayList<>(chain.subList(0, forkHeight));
+        servedChain.addAll(replacement);
+        server.serveChain(servedChain);
+
+        return replacement;
     }
 
     private static Map<WalletNode, Set<BlockTransactionHash>> references(Wallet wallet, BlockTransactionHash... references) {
@@ -1461,7 +1559,7 @@ public class TransactionProofTest {
      * proof for is answered with the error sentinel every attempt, which is a server that will not substantiate what it reported.
      */
     private class FakeProofServer extends SimpleElectrumServerRpc {
-        private final List<BlockHeader> chain;
+        private volatile List<BlockHeader> chain;
         private final Map<String, TransactionMerkleProof> proofs = new HashMap<>();
         private final Map<String, Integer> refusals = new HashMap<>();
         private final Map<String, String> rawTransactions = new HashMap<>();
@@ -1600,6 +1698,10 @@ public class TransactionProofTest {
             return proof;
         }
 
+        public void serveEmptyProof(Transaction transaction, int height) {
+            proofs.put(transaction.getTxId() + ":" + height, null);
+        }
+
         /**
          * Rewinds the header store while the next proof is in flight, which is a reorg landing between a proof being verified and being remembered.
          */
@@ -1641,6 +1743,11 @@ public class TransactionProofTest {
 
         public void setServedChainLength(int servedChainLength) {
             this.servedChainLength = servedChainLength;
+        }
+
+        public void serveChain(List<BlockHeader> chain) {
+            this.chain = List.copyOf(chain);
+            this.servedChainLength = chain.size();
         }
 
         public int getProofRequests() {

@@ -184,6 +184,17 @@ class PackagingTest(unittest.TestCase):
         self.assertEqual(2, build.count('"-Dprism.maxTextureSize=8192"'))
         self.assertIn('["-Dprism.lcdtext=false", "-Dprism.maxTextureSize=8192", "-Xdock:name=PurityWallet"]', build)
 
+    def test_log_is_capped_and_keeps_the_puritywallet_name(self):
+        """REQ-018 batch 5: the log rolls at 10 MB to one backup, under PurityWallet's own name."""
+        import xml.etree.ElementTree as ET
+        config = ET.parse(ROOT / "src/main/resources/logback.xml").getroot()
+        appender = next(a for a in config.iter("appender") if a.get("name") == "FILE")
+        self.assertEqual("ch.qos.logback.core.rolling.RollingFileAppender", appender.get("class"))
+        self.assertEqual("${appDir}/puritywallet.log", appender.findtext("file"))
+        self.assertEqual("${appDir}/puritywallet.%i.log", appender.findtext("rollingPolicy/fileNamePattern"))
+        self.assertEqual(("1", "1"), (appender.findtext("rollingPolicy/minIndex"), appender.findtext("rollingPolicy/maxIndex")))
+        self.assertEqual("10MB", appender.findtext("triggeringPolicy/maxFileSize"))
+
     def test_license_and_release_notices(self):
         self.assertIn("Apache License", (ROOT / "LICENSE").read_text())
         self.assertIn("Sparrow", (ROOT / "NOTICE").read_text())

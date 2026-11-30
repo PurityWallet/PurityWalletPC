@@ -33,3 +33,4 @@ The released base task numbers 001–004 are retained; the mobile donation and i
 - [TASK-024: Bring in upstream Sparrow batch 2 (drongo and lark pins)](TASK-024.md)
 - [TASK-025: Bring in upstream Sparrow batch 3 (wallet file and key handling)](TASK-025.md)
 - [TASK-026: Bring in upstream Sparrow batch 4 (privacy and network)](TASK-026.md)
+- [TASK-027: Bring in upstream Sparrow batch 5 (server robustness and SPV)](TASK-027.md)
