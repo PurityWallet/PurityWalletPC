@@ -314,6 +314,26 @@ Built with Temurin 25.0.2+10 and Gradle 9.1.0 on the batch 2 pins and tern 1.1.4
 - All packaging checks pass. The Linux x86_64 app image reports `PurityWallet 1.2.0`.
 - Not run here: the Windows MSI and macOS DMG builds (PR CI), and a Bitcoin Purity Core RPC connection over a proxy.
 
+### Batch 5 results — 2026-11-30
+Built with Temurin 25.0.2+10 and Gradle 9.1.0 on the batch 2 pins. See [TASK-027](tasks/TASK-027.md).
+
+- A packaging check was added first: the log stays `puritywallet.log` and rolls at 10 MB to one backup, `puritywallet.1.log`. It failed against the plain file appender and passes after `ebf0484`.
+- Cherry-picked in upstream order: `ca2be7f`, `87ff0f7`, `f2ecfb2`, `a108ad1`, `0615085`, `9f29f57`, `485eddb`, `efee1ba`, `4151ee9`, `e36312e`, `9673591`, `6e42959`, `40724fa`, `466b424`, `ebf0484`, `9779b3e`, `40310b0`, `0721ca9`, `5c47c3a`, `f735790`, `96d217c`, `4df1831` and `8b1aaf5`. `e36312e` is a prerequisite of `5c47c3a`.
+- Adaptations:
+  - `f2ecfb2` keeps this project's `HeaderChainState`.
+  - `efee1ba` keeps the minimum tip height of the Purity `ChainCheckpoints` as the checkpoint threshold, in the code and in its new test.
+  - `9673591`: `TransactionDataTest` takes upstream's current form, which includes the test that batch 3 brought in with `44e7ee9`.
+  - `ebf0484` keeps the `puritywallet.log` name.
+- No Sparrow-branded UI text is added.
+- Under strict dependency verification and a UTF-8 locale, with Maven Central read through Google's mirror, `xvfb-run ./gradlew :test :desktopTest :jpackageImage` passed:
+  - 564 regression tests, with the same 7 skips as before, including the offline Purity chain, header state, header sync, proof and Electrum server tests;
+  - 19 desktop tests.
+- Migration V11 was checked with wallet files with and without a password:
+  - Files migrated to V11 by this build open in the batch 2 build (Flyway 9.22.3, as in release 1.2.0) and in the batch 3 build (Flyway 13.12.1 without V11). Both builds show the saved change and log only that the schema is newer than their migrations.
+  - Files created by this build open in both older builds.
+- `:verifyCheckpoint` could not run here. The session's egress proxy does not carry raw TLS to the Electrum ports 50002 and 60002 and resets the handshake, so it must be run on a machine with direct access before release.
+- Not run here: the Windows MSI and macOS DMG builds (PR CI), and `:verifyCheckpoint`.
+
 ### Upstream commits
 Each subject is upstream's. "Cherry-pick" shows the result of the in-order simulation described above.
 
