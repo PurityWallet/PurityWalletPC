@@ -54,3 +54,6 @@ Multisignature, nested SegWit, Taproot and silent-payment accounts are not liste
 - From batch 2, wallet and keystore imports refuse descriptors that are malformed or do not derive on the standard receive and change chains.
 - From batch 2, PSBTs with silent payment outputs are signed only with SIGHASH_ALL, and are refused when an input spends a segwit version 2 or higher output.
 - From batch 3, a wallet file whose database holds objects outside the wallet schema is refused, and wallet imports refuse an extended private key in place of an xpub. Wallet files keep their format.
+- From batch 4, auth47 and LNURL-auth logins and payjoin requests are refused while internal Tor is starting. A BIP 353 name entered then is resolved once connected.
+- From batch 4, a proxy that reports it could not reach the server no longer turns the proxy off, and onion hosts written with a trailing dot are still reached over Tor.
+- From batch 4, RSA server certificates are checked against the CA trust store for the key exchange in use, and Bitcoin Core over HTTPS has no BWT fallback.

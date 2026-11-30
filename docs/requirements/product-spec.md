@@ -166,4 +166,5 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 | Tor 0.4.9.16 | Not adopted (decision of 2026-11-28): upstream takes it from resources republished under `com.sparrowwallet`; Tor stays at 0.4.9.5 from kmp-tor |
 | Batch 2 | drongo `aa75a9b` and lark `631ddbe` (the upstream pins), the Sparrow commits that move the drongo pin, tern 1.1.4; testnet5 cannot start and offers no public servers |
 | Batch 3 | Remaining key, wallet file, backup and payment protections, with Flyway 13.12.1 and its validation of wallet database contents before opening; locked wallets are not offered for auth47, LNURL-auth, `bitcoin:` URIs or donations |
+| Batch 4 | Upstream proxy, Tor and TLS fixes; Bitcoin Core RPC and PayNym avatars over the tern HTTP client; no auth47, LNURL-auth, payjoin or BIP 353 request while internal Tor is starting |
 | Acceptance | Strict dependency verification; regression, desktop and packaging tests pass |

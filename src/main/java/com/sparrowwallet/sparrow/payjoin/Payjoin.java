@@ -16,6 +16,7 @@ import com.sparrowwallet.sparrow.AppServices;
 import com.sparrowwallet.sparrow.net.HttpClientService;
 import com.sparrowwallet.sparrow.net.Protocol;
 import com.sparrowwallet.tern.http.client.HttpResponseException;
+import com.sparrowwallet.tern.http.client.HttpUsage;
 import javafx.concurrent.Service;
 import javafx.concurrent.Task;
 import org.slf4j.Logger;
@@ -29,6 +30,8 @@ import java.util.*;
 
 public class Payjoin {
     private static final Logger log = LoggerFactory.getLogger(Payjoin.class);
+    //The PSBT is sent only to the payjoin url given in the payment request, which was checked to be https or onion
+    private static final HttpUsage HTTP_USAGE = new HttpUsage("Payjoin", false);
 
     private final BitcoinURI payjoinURI;
     private final Wallet wallet;
@@ -85,14 +88,18 @@ public class Payjoin {
             }
 
             URI finalUri = new URI(uri.getScheme(), uri.getAuthority(), uri.getPath(), uri.getQuery() == null ? appendQuery : uri.getQuery() + "&" + appendQuery, uri.getFragment());
-            log.info("Sending PSBT to " + finalUri.toURL());
+            if(AppServices.isWaitingForTor()) {
+                throw new PayjoinReceiverException("The payjoin transaction must be requested over Tor, which is not yet running. Try again once PurityWallet is connected.");
+            }
 
             HttpClientService httpClientService = AppServices.getHttpClientService();
             if(httpClientService.getTorProxy() == null && Protocol.isOnionHost(finalUri.getHost())) {
                 throw new PayjoinReceiverException("Configure a Tor proxy to get a payjoin transaction from " + finalUri.getHost() + ".");
             }
 
-            String response = httpClientService.postString(finalUri.toString(), null, "text/plain", base64Psbt);
+            log.info("Sending PSBT to " + finalUri.toURL());
+
+            String response = httpClientService.postString(HTTP_USAGE, finalUri.toString(), null, "text/plain", base64Psbt);
             PSBT proposalPsbt = PSBT.fromString(response.trim());
             checkProposal(psbt, proposalPsbt, changeOutputIndex, maxAdditionalFeeContribution, minFeeRate, allowOutputSubstitution);
 

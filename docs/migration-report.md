@@ -296,6 +296,24 @@ Built with Temurin 25.0.2+10 and Gradle 9.1.0 on the batch 2 pins. See [TASK-025
   - Files created by this build open in the batch 2 build.
 - Not run here: the Windows MSI and macOS DMG builds (PR CI), and hardware-wallet signing.
 
+### Batch 4 results — 2026-11-29
+Built with Temurin 25.0.2+10 and Gradle 9.1.0 on the batch 2 pins and tern 1.1.4. See [TASK-026](tasks/TASK-026.md).
+
+- A desktop test checks that an LNURL-auth login is refused while internal Tor is starting. It was added first and failed: the LNURL was parsed and handled although Tor was not running. It passes after `71cd1c7`.
+- Cherry-picked in upstream order: `4afb794`, `de36acf`, `c931bfb`, `1c48829`, `a1b99e3`, `96c3ef6`, `9eb7519`, `5551284`, `5cc8e9b`, `ebe8346`, `71cd1c7`, `7b6e844`, `70f2f51`, `921c43b`, `63e1993`, `6404bb4`, `02f8a0c`, `b935568`, `1071ed7`, `6ea7bca`, `91a00d6`, `59e880d` and `58010d5`.
+- Adaptations:
+  - `96c3ef6` and `5cc8e9b` keep tern 1.1.4 and the verification metadata of batch 2.
+  - `96c3ef6` adds the signing keys that the copied BOM entries name, and the Jetty release key now appears once, in sorted position.
+  - `71cd1c7` holds only the rates request and refuses auth47 and LNURL-auth logins, because the version check and fiat currency list were removed.
+  - `02f8a0c` and `6ea7bca` keep the Bitcoin Purity Core and PurityWallet wording in the remote node warning, which `6ea7bca` moves to `AppServices`.
+  - `71cd1c7`, `59e880d` and `58010d5` name PurityWallet in their messages. Core RPC error messages keep "Bitcoin Core", as this project's existing ones do.
+- The legacy-chain checks of REQ-011 need no change. They run only while connected, and a server that requires Tor cannot be connected before Tor runs.
+- Under strict dependency verification and a UTF-8 locale, with Maven Central read through Google's mirror, `xvfb-run ./gradlew :test :desktopTest :jpackageImage` passed:
+  - 515 regression tests, with the same 7 skips as batch 3;
+  - 19 desktop tests.
+- All packaging checks pass. The Linux x86_64 app image reports `PurityWallet 1.2.0`.
+- Not run here: the Windows MSI and macOS DMG builds (PR CI), and a Bitcoin Purity Core RPC connection over a proxy.
+
 ### Upstream commits
 Each subject is upstream's. "Cherry-pick" shows the result of the in-order simulation described above.
 
