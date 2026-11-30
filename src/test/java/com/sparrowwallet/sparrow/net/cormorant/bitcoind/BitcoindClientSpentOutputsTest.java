@@ -60,6 +60,12 @@ public class BitcoindClientSpentOutputsTest {
     }
 
     @Test
+    public void spentOutputsAreRequestedSinglyFromPurityCore() throws Exception {
+        //Bitcoin Purity Core reports 1.x versions (1.0.0 is 10000), below the Bitcoin Core v28 batch version
+        assertSpentOutputs(10000, List.of(), 152);
+    }
+
+    @Test
     public void spentOutputsFetchedBeforeAFailedBatchAreKept() throws Exception {
         //The first batch, before the batch holding the failing transaction
         assertSpentOutputsBeforeFailureAreKept(310100, 100);
