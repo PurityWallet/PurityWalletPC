@@ -59,3 +59,4 @@ Multisignature, nested SegWit, Taproot and silent-payment accounts are not liste
 - From batch 4, RSA server certificates are checked against the CA trust store for the key exchange in use, and Bitcoin Core over HTTPS has no BWT fallback.
 - From batch 5, wallet databases have migration V11. Flyway ignores a migration newer than it knows, so earlier releases still open these files.
 - From batch 5, a server response over 256 million characters closes the connection, and a transaction larger than the maximum block size is skipped.
+- From batch 6, the configuration can hold the `SPACE` unit format (`1 234,56`). Bitcoin Purity Core is sent one `gettransaction` request per wallet spend; Bitcoin Core v28 and later is sent JSON-RPC 2.0 batches of 100.
