@@ -57,3 +57,5 @@ Multisignature, nested SegWit, Taproot and silent-payment accounts are not liste
 - From batch 4, auth47 and LNURL-auth logins and payjoin requests are refused while internal Tor is starting. A BIP 353 name entered then is resolved once connected.
 - From batch 4, a proxy that reports it could not reach the server no longer turns the proxy off, and onion hosts written with a trailing dot are still reached over Tor.
 - From batch 4, RSA server certificates are checked against the CA trust store for the key exchange in use, and Bitcoin Core over HTTPS has no BWT fallback.
+- From batch 5, wallet databases have migration V11. Flyway ignores a migration newer than it knows, so earlier releases still open these files.
+- From batch 5, a server response over 256 million characters closes the connection, and a transaction larger than the maximum block size is skipped.
