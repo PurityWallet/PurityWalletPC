@@ -8,7 +8,7 @@ import javax.smartcardio.CardChannel;
 import java.util.List;
 import java.util.*;
 
-public class SatoCardTransport {
+public class SatoCardTransport implements SatochipCommandSet.Transport {
     private static final Logger log = LoggerFactory.getLogger(SatoCardTransport.class);
 
     private final Card connection;
@@ -48,7 +48,8 @@ public class SatoCardTransport {
         return connection;
     }
 
-    APDUResponse send(APDUCommand capdu) throws CardException {
+    @Override
+    public APDUResponse send(APDUCommand capdu) throws CardException {
         javax.smartcardio.CardChannel cardChannel = this.connection.getBasicChannel();
 
         CommandAPDU cmd = new CommandAPDU(capdu.getCla(), capdu.getIns(), capdu.getP1(), capdu.getP2(), capdu.getData());
@@ -57,7 +58,8 @@ public class SatoCardTransport {
         return new APDUResponse(resp.getBytes());
     }
 
-    void disconnect() throws CardException {
+    @Override
+    public void disconnect() throws CardException {
         connection.disconnect(true);
     }
 }

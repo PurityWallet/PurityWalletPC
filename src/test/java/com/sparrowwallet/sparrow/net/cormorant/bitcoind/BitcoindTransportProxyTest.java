@@ -4,6 +4,7 @@ import com.sparrowwallet.sparrow.SparrowWallet;
 import com.sparrowwallet.sparrow.io.Config;
 import com.sparrowwallet.sparrow.io.Server;
 import com.sparrowwallet.sparrow.io.Storage;
+import com.sparrowwallet.sparrow.net.ServerType;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -164,25 +165,58 @@ public class BitcoindTransportProxyTest {
     }
 
     @Test
-    public void proxiedHttpsCertificateIsPinnedOnFirstUse() throws Exception {
+    public void coreRejectsUnknownCertificateBeforeSendingAuthentication() throws Exception {
         String host = onionHost('h');
-        SSLContext first = createServerContext("first");
-        SSLContext second = createServerContext("second");
-        BitcoindTransport transport = new BitcoindTransport(new Server("https://" + host + ":8332"), "cormorant", RPC_AUTH);
+        proxy.sslContext = createServerContext(host);
+        try(BitcoindTransport transport = new BitcoindTransport(new Server("https://" + host + ":8332"), "cormorant", RPC_AUTH)) {
+            assertPassThrows(transport);
+            assertTrue(proxy.authReceived.isEmpty());
+            assertNull(Storage.getCertificateFile(host));
+        }
+    }
 
-        proxy.sslContext = first;
-        assertEquals(RPC_RESPONSE, pass(transport));
-        assertNotNull(Storage.getCertificateFile(host));
-        assertEquals(List.of(RPC_AUTH), proxy.authReceived);
+    @Test
+    public void legacyFirstUseCacheCannotAuthorizeAnUntrustedCoreNode() throws Exception {
+        String host = onionHost('l');
+        proxy.sslContext = createServerContext(host);
+        ServerType previous = Config.get().getServerType();
+        try {
+            Config.get().setServerType(ServerType.BITCOIN_CORE);
+            KeyStore store = KeyStore.getInstance(tempHome.resolve(host + ".p12").toFile(), STORE_PASSWORD.toCharArray());
+            Storage.saveCertificate(host, store.getCertificate(host));
+            assertNotNull(Storage.getCertificateFile(host));
+            try(BitcoindTransport transport = new BitcoindTransport(new Server("https://" + host + ":8332"), "cormorant", RPC_AUTH)) {
+                assertPassThrows(transport);
+                assertTrue(proxy.authReceived.isEmpty());
+            }
+        } finally {
+            Config.get().setServerType(previous);
+        }
+    }
 
-        assertEquals(RPC_RESPONSE, pass(transport));
-        transport.close();
-
-        proxy.authReceived.clear();
-        proxy.sslContext = second;
-        BitcoindTransport newTransport = new BitcoindTransport(new Server("https://" + host + ":8332"), "cormorant", RPC_AUTH);
-        assertPassThrows(newTransport);
-        assertTrue(proxy.authReceived.isEmpty());
+    @Test
+    public void coreRequiresTrustedCertificateAndMatchingHostname() throws Exception {
+        String host = onionHost('j');
+        proxy.sslContext = createServerContext(host);
+        String previous = System.getProperty("javax.net.ssl.trustStore");
+        String previousPassword = System.getProperty("javax.net.ssl.trustStorePassword");
+        try {
+            System.setProperty("javax.net.ssl.trustStore", tempHome.resolve(host + ".p12").toString());
+            System.setProperty("javax.net.ssl.trustStorePassword", STORE_PASSWORD);
+            try(BitcoindTransport valid = new BitcoindTransport(new Server("https://" + host + ":8332"), "cormorant", RPC_AUTH);
+                BitcoindTransport wrongHost = new BitcoindTransport(new Server("https://" + onionHost('k') + ":8332"), "cormorant", RPC_AUTH)) {
+                assertEquals(RPC_RESPONSE, pass(valid));
+                assertEquals(List.of(RPC_AUTH), proxy.authReceived);
+                proxy.authReceived.clear();
+                assertPassThrows(wrongHost);
+                assertTrue(proxy.authReceived.isEmpty());
+            }
+        } finally {
+            if(previous == null) System.clearProperty("javax.net.ssl.trustStore");
+            else System.setProperty("javax.net.ssl.trustStore", previous);
+            if(previousPassword == null) System.clearProperty("javax.net.ssl.trustStorePassword");
+            else System.setProperty("javax.net.ssl.trustStorePassword", previousPassword);
+        }
     }
 
     private static String pass(BitcoindTransport transport) {
@@ -204,7 +238,7 @@ public class BitcoindTransportProxyTest {
     private static SSLContext createServerContext(String name) throws Exception {
         File keyStoreFile = tempHome.resolve(name + ".p12").toFile();
         String keytool = Path.of(System.getProperty("java.home"), "bin", "keytool").toString();
-        Process process = new ProcessBuilder(keytool, "-genkeypair", "-alias", name, "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=" + name, "-validity", "2",
+        Process process = new ProcessBuilder(keytool, "-genkeypair", "-alias", name, "-keyalg", "EC", "-groupname", "secp256r1", "-dname", "CN=Core test", "-ext", "SAN=dns:" + name, "-validity", "2",
                 "-keystore", keyStoreFile.getAbsolutePath(), "-storetype", "PKCS12", "-storepass", STORE_PASSWORD).redirectErrorStream(true).start();
         process.getInputStream().readAllBytes();
         assertTrue(process.waitFor(30, TimeUnit.SECONDS) && process.exitValue() == 0, "keytool failed");

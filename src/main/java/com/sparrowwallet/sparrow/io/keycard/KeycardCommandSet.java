@@ -1,11 +1,16 @@
 package com.sparrowwallet.sparrow.io.keycard;
 
 import com.sparrowwallet.drongo.Drongo;
+import com.sparrowwallet.drongo.Utils;
+import com.sparrowwallet.drongo.crypto.ECDSASignature;
+import com.sparrowwallet.drongo.protocol.Sha256Hash;
 
 import javax.crypto.SecretKey;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
+import javax.smartcardio.CardException;
 import java.io.IOException;
+import java.security.SecureRandom;
 import java.util.Arrays;
 
 /**
@@ -280,6 +285,49 @@ public class KeycardCommandSet {
     public APDUResponse identifyCard(byte[] challenge) throws IOException {
         APDUCommand identifyCard = secureChannel.protectedCommand(0x80, INS_IDENTIFY_CARD, 0, 0, challenge);
         return secureChannel.transmit(apduChannel, identifyCard);
+    }
+
+    void verifyAuthenticity() throws CardException {
+        byte[] challenge = new byte[32];
+        new SecureRandom().nextBytes(challenge);
+        try {
+            byte[] response = identifyCard(challenge).checkOK().getData();
+            // Status production CA published in the Keycard v2 manufacturer announcement.
+            verifyIdentity(challenge, response, Utils.hexToBytes("029ab99ee1e7a71bdf45b3f9c58c99866ff1294d2c1e304e228a86e10c3343501c"));
+        } catch(IOException | APDUException e) {
+            throw new CardException("Keycard could not prove its manufacturer identity. Initialization stopped.", e);
+        }
+    }
+
+    static void verifyIdentity(byte[] challenge, byte[] response, byte[] authority) throws CardException {
+        try {
+            TinyBERTLV envelope = new TinyBERTLV(response);
+            byte[] body = envelope.readPrimitive((byte)0xa0);
+            if(envelope.readTag() != TinyBERTLV.END_OF_TLV) {
+                throw new CardException("Unexpected data after Keycard identity response.");
+            }
+            TinyBERTLV fields = new TinyBERTLV(body);
+            byte[] cert = fields.readPrimitive((byte)0x8a);
+            if(cert.length != 98 || (cert[0] != 2 && cert[0] != 3) || cert[97] < 0 || cert[97] > 3) {
+                throw new CardException("Invalid Keycard identity certificate.");
+            }
+            byte[] cardKey = Arrays.copyOf(cert, 33);
+            byte[] signer = RecoverableSignature.recoverFromSignature(cert[97], Sha256Hash.hash(cardKey),
+                    Arrays.copyOfRange(cert, 33, 65), Arrays.copyOfRange(cert, 65, 97), true);
+            if(!Arrays.equals(signer, authority)) {
+                throw new CardException("Keycard identity certificate was not signed by the manufacturer.");
+            }
+            byte[] signature = fields.peekUnread();
+            if(signature.length < 8 || signature.length > 72) {
+                throw new CardException("Invalid Keycard identity signature length.");
+            }
+            ECDSASignature proof = ECDSASignature.decodeFromDER(signature);
+            if(!Arrays.equals(signature, proof.encodeToDER()) || !proof.verify(challenge, cardKey)) {
+                throw new CardException("Keycard identity signature did not match.");
+            }
+        } catch(RuntimeException e) {
+            throw new CardException("Invalid Keycard identity response.", e);
+        }
     }
 
     /**

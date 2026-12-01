@@ -8,22 +8,18 @@ import com.sparrowwallet.drongo.Network;
 import com.sparrowwallet.sparrow.AppServices;
 import com.sparrowwallet.sparrow.io.Config;
 import com.sparrowwallet.sparrow.io.Server;
-import com.sparrowwallet.sparrow.io.Storage;
 import com.sparrowwallet.sparrow.net.Protocol;
-import com.sparrowwallet.sparrow.net.TcpOverTlsTransport;
 import com.sparrowwallet.tern.http.client.HttpEndpointClient;
 import com.sparrowwallet.tern.http.client.HttpProxy;
 import com.sparrowwallet.tern.http.client.HttpProxyProtocol;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.net.ssl.*;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.cert.Certificate;
 import java.time.Duration;
 import java.util.*;
 
@@ -113,15 +109,6 @@ public class BitcoindTransport implements Transport, Closeable {
 
         int statusCode = httpResponse.statusCode();
 
-        //Trust on first use, as for non-CA-certified Electrum servers: the certificate presented by the node on the first connection is saved, and required on all connections thereafter
-        if(isHttps() && Storage.getCertificateFile(bitcoindServer.getHost()) == null) {
-            Certificate[] certs = httpResponse.serverCertificates();
-            if(certs.length > 0) {
-                Storage.saveCertificate(bitcoindServer.getHost(), certs[0]);
-                closeHttpClient();
-            }
-        }
-
         if(statusCode == 401) {
             throw new IOException((cookieFile == null ? "User/pass" : "Cookie file") + " authentication failed");
         } else if(statusCode == 403) {
@@ -167,7 +154,7 @@ public class BitcoindTransport implements Transport, Closeable {
         return new HttpProxy(HttpProxyProtocol.SOCKS5, proxyAddress.getHostString(), proxyAddress.getPort());
     }
 
-    //The client keeps connections open between calls, and is replaced when the proxy changes or a certificate is saved on first use
+    //The client keeps connections open between calls, and is replaced when the proxy changes
     private synchronized HttpEndpointClient getHttpClient(HttpProxy proxy) throws IOException {
         if(closed) {
             throw new IOException("Bitcoin Core connection to " + bitcoindUri.getAuthority() + " is closed");
@@ -179,7 +166,8 @@ public class BitcoindTransport implements Transport, Closeable {
         }
 
         if(httpClient == null) {
-            httpClient = new HttpEndpointClient("BitcoindTransport", proxy, isHttps() ? createSSLContext() : null, proxy == null ? CONNECT_TIMEOUT : ONION_CONNECT_TIMEOUT, IDLE_TIMEOUT);
+            // A custom SSLContext disables hostname verification in Tern. Use its default HTTPS trust policy.
+            httpClient = new HttpEndpointClient("BitcoindTransport", proxy, null, proxy == null ? CONNECT_TIMEOUT : ONION_CONNECT_TIMEOUT, IDLE_TIMEOUT);
             httpClientProxy = proxyKey;
         }
 
@@ -197,10 +185,6 @@ public class BitcoindTransport implements Transport, Closeable {
     public synchronized void close() {
         closed = true;
         closeHttpClient();
-    }
-
-    private boolean isHttps() {
-        return "https".equalsIgnoreCase(bitcoindUri.getScheme());
     }
 
     //Parses the method as TcpTransport does for Electrum notifications, so that a parameter value cannot match
@@ -258,17 +242,4 @@ public class BitcoindTransport implements Transport, Closeable {
         return bitcoindDir;
     }
 
-    //A private node's RPC certificate is necessarily self-signed, so the certificate pinned on first use authenticates it - there is no hostname to verify
-    private SSLContext createSSLContext() {
-        try {
-            String host = bitcoindServer.getHost();
-            TrustManager[] trustManagers = TcpOverTlsTransport.getTrustManagers(Storage.getCertificateFile(host), host);
-            SSLContext sslContext = SSLContext.getInstance("TLS");
-            sslContext.init(null, trustManagers, null);
-            return sslContext;
-        } catch(Exception e) {
-            log.error("Error creating SSL context", e);
-            return null;
-        }
-    }
 }

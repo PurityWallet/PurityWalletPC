@@ -1,6 +1,7 @@
 package com.sparrowwallet.sparrow.paynym;
 
 import com.google.common.eventbus.Subscribe;
+import com.sparrowwallet.drongo.Network;
 import com.sparrowwallet.drongo.SecureString;
 import com.sparrowwallet.drongo.address.Address;
 import com.sparrowwallet.drongo.bip47.InvalidPaymentCodeException;
@@ -18,6 +19,7 @@ import com.sparrowwallet.sparrow.event.*;
 import com.sparrowwallet.sparrow.io.Config;
 import com.sparrowwallet.sparrow.io.Storage;
 import com.sparrowwallet.sparrow.net.ElectrumServer;
+import com.sparrowwallet.sparrow.net.LegacyUtxoChecker;
 import com.sparrowwallet.sparrow.wallet.Entry;
 import com.sparrowwallet.sparrow.wallet.TransactionEntry;
 import javafx.application.Platform;
@@ -34,6 +36,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.*;
+import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -51,6 +54,8 @@ public class PayNymController {
     private PayNym walletPayNym;
     private final List<PayNym> followedPayNyms = new ArrayList<>();
     private boolean requestingPassword;
+    private final LegacyReplayGuard legacyReplayGuard = new LegacyReplayGuard();
+    private long notificationRequest;
 
     @FXML
     private CopyableTextField payNymName;
@@ -533,6 +538,7 @@ public class PayNymController {
     }
 
     public void broadcastNotificationTransaction(PayNym payNym) {
+        long request = ++notificationRequest;
         Wallet masterWallet = getMasterWallet();
         WalletTransaction walletTransaction;
         try {
@@ -561,8 +567,18 @@ public class PayNymController {
         }
 
         final WalletTransaction walletTx = walletTransaction;
-        final PaymentCode paymentCode = masterWallet.getPaymentCode();
-        Wallet wallet = walletTransaction.getWallet();
+        Wallet openWallet = AppServices.get().getWallet(walletId);
+        Network network = Network.get();
+        BooleanSupplier current = () -> request == notificationRequest && network == Network.get()
+                && followingList.getScene() != null && followingList.getScene().getWindow() != null
+                && followingList.getScene().getWindow().isShowing() && AppServices.get().getWallet(walletId) == openWallet;
+        List<LegacyUtxoChecker.Utxo> inputs = LegacyUtxoChecker.inputs(walletTx.getTransaction(), null, walletTx.getWallet(), walletTx.getInputTransactions());
+        legacyReplayGuard.check(inputs, current, followingList, () -> unlockNotificationWallet(walletTx, masterWallet.getPaymentCode(), payNym, inputs, current));
+    }
+
+    private void unlockNotificationWallet(WalletTransaction walletTx, PaymentCode paymentCode, PayNym payNym,
+                                          List<LegacyUtxoChecker.Utxo> approvedInputs, BooleanSupplier current) {
+        Wallet wallet = walletTx.getWallet();
         Storage storage = AppServices.get().getOpenWallets().get(wallet);
         if(wallet.isEncrypted()) {
             WalletPasswordDialog dlg = new WalletPasswordDialog(wallet.getMasterName(), WalletPasswordDialog.PasswordRequirement.LOAD);
@@ -573,8 +589,13 @@ public class PayNymController {
                 decryptWalletService.setOnSucceeded(workerStateEvent -> {
                     EventManager.get().post(new StorageEvent(storage.getWalletId(wallet), TimedEvent.Action.END, "Done"));
                     Wallet decryptedWallet = decryptWalletService.getValue();
-                    broadcastNotificationTransaction(decryptedWallet, walletTx, paymentCode, payNym);
-                    decryptedWallet.clearPrivate();
+                    try {
+                        if(current.getAsBoolean()) {
+                            broadcastNotificationTransaction(decryptedWallet, walletTx, paymentCode, payNym, approvedInputs);
+                        }
+                    } finally {
+                        decryptedWallet.clearPrivate();
+                    }
                 });
                 decryptWalletService.setOnFailed(workerStateEvent -> {
                     EventManager.get().post(new StorageEvent(storage.getWalletId(wallet), TimedEvent.Action.END, "Failed"));
@@ -585,11 +606,12 @@ public class PayNymController {
                 decryptWalletService.start();
             }
         } else {
-            broadcastNotificationTransaction(wallet, walletTx, paymentCode, payNym);
+            broadcastNotificationTransaction(wallet, walletTx, paymentCode, payNym, approvedInputs);
         }
     }
 
-    private void broadcastNotificationTransaction(Wallet decryptedWallet, WalletTransaction walletTransaction, PaymentCode paymentCode, PayNym payNym) {
+    private void broadcastNotificationTransaction(Wallet decryptedWallet, WalletTransaction walletTransaction, PaymentCode paymentCode, PayNym payNym,
+                                                  List<LegacyUtxoChecker.Utxo> approvedInputs) {
         try {
             PaymentCode externalPaymentCode = payNym.paymentCode();
             WalletNode input0Node = walletTransaction.getSelectedUtxos().entrySet().iterator().next().getValue();
@@ -601,6 +623,11 @@ public class PayNymController {
             byte[] blindedPaymentCode = PaymentCode.blind(paymentCode.getPayload(), blindingMask);
 
             WalletTransaction finalWalletTx = getWalletTransaction(decryptedWallet, payNym, blindedPaymentCode, walletTransaction.getSelectedUtxos().keySet());
+            // Blinding rebuilds the transaction after approval. Bind that approval to the inputs actually signed.
+            if(!approvedInputs.equals(LegacyUtxoChecker.inputs(finalWalletTx.getTransaction(), null, decryptedWallet, finalWalletTx.getInputTransactions()))) {
+                AppServices.showErrorDialog("Notification inputs changed", "Review the notification transaction again before signing.");
+                return;
+            }
             PSBT psbt = finalWalletTx.createPSBT();
             decryptedWallet.sign(psbt);
             decryptedWallet.finalise(psbt);
