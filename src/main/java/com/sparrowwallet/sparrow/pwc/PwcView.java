@@ -4,10 +4,11 @@ import com.sparrowwallet.drongo.wallet.BlockTransactionHashIndex;
 import com.sparrowwallet.drongo.wallet.Wallet;
 import com.sparrowwallet.sparrow.wallet.WalletForm;
 
+import org.bitcoinpurity.pwc.provider.SyncState;
+
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
-import java.util.function.Predicate;
 
 /**
  * The open wallets and the connection at one instant, captured on the JavaFX thread and then only read.
@@ -15,7 +16,11 @@ import java.util.function.Predicate;
  */
 public record PwcView(List<Form> forms, boolean connected, Integer height, Map<Integer, Double> feeRates, double minimumRelayFeeRate,
                       boolean includeMempoolOutputs, boolean groupByAddress) {
-    public record Form(WalletForm live, Wallet wallet, boolean locked, boolean syncing, Instant syncedAt, long walletFileModified) {
+    public record History(SyncState state, Instant lastSuccess) {
+        static final History UNKNOWN = new History(SyncState.UNKNOWN, null);
+    }
+
+    public record Form(WalletForm live, Wallet wallet, boolean locked, History history, long walletFileModified) {
         Wallet master() {
             return wallet.isMasterWallet() ? wallet : wallet.getMasterWallet();
         }
@@ -28,7 +33,7 @@ public record PwcView(List<Form> forms, boolean connected, Integer height, Map<I
         feeRates = feeRates == null ? null : Collections.unmodifiableMap(new TreeMap<>(feeRates));
     }
 
-    public static PwcView capture(List<WalletForm> forms, Predicate<Wallet> syncing, Function<Wallet, Instant> syncedAt, boolean connected, Integer height,
+    public static PwcView capture(List<WalletForm> forms, Function<Wallet, History> history, boolean connected, Integer height,
                                   Map<Integer, Double> feeRates, double minimumRelayFeeRate, boolean includeMempoolOutputs, boolean groupByAddress) {
         //One copy per master wallet, so that a child account and its master come from the same instant
         Map<Wallet, Wallet> masterCopies = new IdentityHashMap<>();
@@ -46,7 +51,7 @@ public record PwcView(List<Form> forms, boolean connected, Integer height, Map<I
             if(copy == null) {
                 continue;
             }
-            captured.add(new Form(form, copy, form.isLocked(), syncing.test(liveMaster), syncedAt.apply(liveMaster), form.getWalletFile().lastModified()));
+            captured.add(new Form(form, copy, form.isLocked(), history.apply(live.isNested() ? liveMaster : live), form.getWalletFile().lastModified()));
         }
         return new PwcView(captured, connected, height, feeRates, minimumRelayFeeRate, includeMempoolOutputs, groupByAddress);
     }

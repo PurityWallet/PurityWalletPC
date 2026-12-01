@@ -93,6 +93,45 @@ class SatochipAttestationTest {
         assertFalse(Arrays.equals(challenges.get(0), challenges.get(1)));
     }
 
+    @Test
+    void initializationRequiresSuccessfulWritesAndFreshSeededStatus() throws Exception {
+        int setup = Constants.INS_SETUP & 0xff, verify = Constants.INS_VERIFY_PIN & 0xff;
+        int seed = Constants.INS_BIP32_IMPORT_SEED & 0xff, status = Constants.INS_GET_STATUS & 0xff;
+        for(int failed : List.of(setup, verify, seed, status, -1)) {
+            List<Integer> commands = new ArrayList<>();
+            var transport = new SatochipCommandSet.Transport() {
+                public APDUResponse send(APDUCommand cmd) {
+                    int ins = cmd.getIns();
+                    commands.add(ins);
+                    if(ins == status && !commands.contains(seed)) {
+                        return new APDUResponse(new byte[0], (byte)0x9c, (byte)4);
+                    }
+                    if(ins == failed && ins != status) {
+                        return new APDUResponse(new byte[0], (byte)0x69, (byte)0x85);
+                    }
+                    byte[] data = new byte[12];
+                    data[9] = (byte)(failed == status ? 0 : 1);
+                    data[10] = 1;
+                    return new APDUResponse(data, (byte)0x90, (byte)0);
+                }
+                public void disconnect() {}
+            };
+            var protocol = new SatochipCommandSet(transport) {
+                @Override
+                void verifyAuthenticity() {}
+            };
+            var card = new SatoCardApi(WalletModel.SATOCHIP, "123456", protocol);
+            if(failed == -1) {
+                card.initialize(0, new byte[32]);
+                assertEquals(status, commands.getLast());
+                assertTrue(card.isInitialized());
+            } else {
+                assertThrows(CardException.class, () -> card.initialize(0, new byte[32]));
+                assertEquals(failed, commands.getLast());
+            }
+        }
+    }
+
     private void keytool(String... args) throws Exception {
         List<String> command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "keytool").toString()));
         command.addAll(List.of(args));

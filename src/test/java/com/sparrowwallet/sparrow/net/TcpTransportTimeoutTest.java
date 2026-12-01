@@ -56,6 +56,23 @@ public class TcpTransportTimeoutTest {
     }
 
     @Test
+    void builtInElectrumEndpointsRequireCaTrustForDirectAndProxiedFirstConnections() throws Exception {
+        for(PublicElectrumServer endpoint : PublicElectrumServer.values()) {
+            var host = endpoint.getServer().getHostAndPort();
+            for(var transport : java.util.List.of(new TcpOverTlsTransport(host),
+                    new ProxyTcpOverTlsTransport(host, HostAndPort.fromParts("localhost", 9050)))) {
+                assertTrue(transport.usingCaTrust);
+                try(var socket = (javax.net.ssl.SSLSocket)transport.sslSocketFactory.createSocket()) {
+                    assertThrows(IOException.class, () -> transport.startHandshake(socket));
+                    assertEquals("HTTPS", socket.getSSLParameters().getEndpointIdentificationAlgorithm());
+                }
+                assertFalse(transport.shouldSaveCertificate());
+            }
+        }
+        assertFalse(new TcpOverTlsTransport(HostAndPort.fromParts("private.example", 50002)).usingCaTrust);
+    }
+
+    @Test
     public void nonRespondingServerTimesOutInsteadOfHangingForever() throws Exception {
         try(ServerSocket serverSocket = createServerSocket()) {
             TcpTransport transport = connectTransport(serverSocket);

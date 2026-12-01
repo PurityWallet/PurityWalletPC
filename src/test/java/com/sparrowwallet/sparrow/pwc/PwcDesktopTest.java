@@ -1,6 +1,9 @@
 package com.sparrowwallet.sparrow.pwc;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.sparrowwallet.sparrow.event.WalletHistoryFailedEvent;
+import com.sparrowwallet.sparrow.event.WalletHistoryFinishedEvent;
+import com.sparrowwallet.sparrow.event.WalletHistoryStartedEvent;
 import com.sparrowwallet.drongo.KeyPurpose;
 import com.sparrowwallet.drongo.Network;
 import com.sparrowwallet.drongo.address.Address;
@@ -11,6 +14,7 @@ import com.sparrowwallet.drongo.protocol.Sha256Hash;
 import com.sparrowwallet.drongo.protocol.Transaction;
 import com.sparrowwallet.drongo.psbt.PSBT;
 import com.sparrowwallet.drongo.wallet.Keystore;
+import com.sparrowwallet.drongo.wallet.StandardAccount;
 import com.sparrowwallet.drongo.wallet.Wallet;
 import com.sparrowwallet.sparrow.AppServices;
 import com.sparrowwallet.sparrow.InteractionServices;
@@ -525,12 +529,48 @@ class PwcDesktopTest {
     }
 
     @Test
+    void balanceRemembersTheLastSuccessfulRefreshThroughFailureAndRetry() throws Exception {
+        Wallet wallet = PwcTestWallets.software("History", ScriptType.P2WPKH);
+        PwcTestWallets.fund(wallet, 0, 200_000, 900);
+        var storage = new Storage(new File(dir, "history"));
+        Wallet sibling = wallet.addChildWallet(StandardAccount.ACCOUNT_1);
+        var host = new FxOnlyHost(List.of(new WalletForm(storage, wallet), new WalletForm(storage, sibling)));
+        var backend = new PwcWalletBackend(host, PwcIds.load(new File(dir, "pwc")));
+        String id = backend.getIds().accountId(wallet);
+        onFx(() -> {
+            host.publish();
+            assertEquals(SyncState.UNKNOWN, backend.balance(id, Set.of()).sync().state());
+            host.walletHistoryStatus(new WalletHistoryFinishedEvent(wallet));
+            host.publish();
+            var success = backend.balance(id, Set.of());
+            assertEquals(SyncState.SYNCED, success.sync().state());
+            assertEquals(success.updatedAt(), backend.balance(id, Set.of()).updatedAt());
+            host.walletHistoryStatus(new WalletHistoryFailedEvent(wallet, new Exception()));
+            host.publish();
+            host.walletHistoryStatus(new WalletHistoryFinishedEvent(sibling));
+            host.publish();
+            var stale = backend.balance(id, Set.of());
+            assertEquals(SyncState.UNKNOWN, stale.sync().state());
+            assertEquals(success.updatedAt(), stale.updatedAt());
+            host.walletHistoryStatus(new WalletHistoryStartedEvent(wallet, null));
+            host.publish();
+            assertEquals(SyncState.SYNCING, backend.balance(id, Set.of()).sync().state());
+            assertEquals(success.updatedAt(), backend.balance(id, Set.of()).updatedAt());
+            host.walletHistoryStatus(new WalletHistoryFinishedEvent(wallet));
+            host.publish();
+            assertEquals(SyncState.SYNCED, backend.balance(id, Set.of()).sync().state());
+            return null;
+        });
+    }
+
+    @Test
     void theBackendAnswersOffTheBlockedJavaFxThreadAndBroadcastsWhileConnected() throws Exception {
         Wallet wallet = PwcTestWallets.software("Blocked", ScriptType.P2WPKH);
         PwcTestWallets.fund(wallet, 0, 200_000, 900);
         PwcTestWallets.fund(wallet, 1, 100_000, 900);
         FxOnlyHost host = new FxOnlyHost(List.of(new WalletForm(new Storage(new File(dir, "blocked")), wallet)));
         onFx(() -> {
+            host.walletHistoryStatus(new WalletHistoryFinishedEvent(wallet));
             host.publish();
             return null;
         });

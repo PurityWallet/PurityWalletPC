@@ -74,6 +74,10 @@ public class SatochipCommandSet {
      *                AUTHENTIKEY           *
      ****************************************/
 
+    void verifyAuthenticity() throws CardException {
+        SatochipAttestation.verify(this::cardTransmit);
+    }
+
     public APDUResponse cardTransmit(APDUCommand plainApdu) {
         // we try to transmit the APDU until we receive the answer or we receive an unrecoverable error
         boolean isApduTransmitted = false;

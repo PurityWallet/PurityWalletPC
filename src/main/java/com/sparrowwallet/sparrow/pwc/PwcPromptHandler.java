@@ -2,11 +2,8 @@ package com.sparrowwallet.sparrow.pwc;
 
 import com.sparrowwallet.drongo.SecureString;
 import com.sparrowwallet.drongo.address.Address;
-import com.sparrowwallet.drongo.Utils;
 import com.sparrowwallet.drongo.protocol.Sha256Hash;
 import com.sparrowwallet.drongo.protocol.Transaction;
-import com.sparrowwallet.drongo.protocol.TransactionOutPoint;
-import com.sparrowwallet.drongo.protocol.TransactionOutput;
 import com.sparrowwallet.drongo.psbt.PSBT;
 import com.sparrowwallet.drongo.wallet.BlockTransaction;
 import com.sparrowwallet.drongo.wallet.Keystore;
@@ -236,20 +233,7 @@ public class PwcPromptHandler implements PromptHandler {
     }
 
     static List<LegacyUtxoChecker.Utxo> replayInputs(PSBT psbt, Map<Sha256Hash, BlockTransaction> history) {
-        List<LegacyUtxoChecker.Utxo> inputs = new ArrayList<>();
-        for(int i = 0; i < psbt.getTransaction().getInputs().size(); i++) {
-            TransactionOutPoint outpoint = psbt.getTransaction().getInputs().get(i).getOutpoint();
-            BlockTransaction known = history.get(outpoint.getHash());
-            Transaction previous = known == null ? null : known.getTransaction();
-            if(previous == null || !outpoint.getHash().equals(previous.getTxId())) {
-                previous = psbt.getPsbtInputs().get(i).getNonWitnessUtxo();
-            }
-            TransactionOutput output = previous != null && outpoint.getHash().equals(previous.getTxId())
-                    && outpoint.getIndex() < previous.getOutputs().size() ? previous.getOutputs().get((int)outpoint.getIndex()) : null;
-            inputs.add(new LegacyUtxoChecker.Utxo(outpoint.getHash().toString(), outpoint.getIndex(), output == null ? -1 : output.getValue(),
-                    output == null ? null : Utils.bytesToHex(output.getScriptBytes())));
-        }
-        return inputs;
+        return LegacyUtxoChecker.inputs(psbt.getTransaction(), psbt, null, history);
     }
 
     /** The device confirmation is part of the prompt flow, so that {@code signPsbt} never waits for the user (REQ-017). */

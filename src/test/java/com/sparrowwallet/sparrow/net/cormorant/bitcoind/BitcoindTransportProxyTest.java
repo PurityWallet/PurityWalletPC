@@ -4,6 +4,10 @@ import com.sparrowwallet.sparrow.SparrowWallet;
 import com.sparrowwallet.sparrow.io.Config;
 import com.sparrowwallet.sparrow.io.Server;
 import com.sparrowwallet.sparrow.io.Storage;
+import com.google.common.net.HostAndPort;
+import com.sparrowwallet.sparrow.net.PublicElectrumServer;
+import com.sparrowwallet.sparrow.net.ProxyTcpOverTlsTransport;
+import com.sparrowwallet.sparrow.net.TlsServerException;
 import com.sparrowwallet.sparrow.net.ServerType;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -191,6 +195,22 @@ public class BitcoindTransportProxyTest {
             }
         } finally {
             Config.get().setServerType(previous);
+        }
+    }
+
+    @Test
+    void publicElectrumRejectsAnUntrustedLeafEvenWhenItWasPreviouslySaved() throws Exception {
+        var endpoint = PublicElectrumServer.PURITY.getServer().getHostAndPort();
+        String hostname = endpoint.getHost();
+        proxy.sslContext = createServerContext(hostname);
+        var localProxy = HostAndPort.fromParts("127.0.0.1", proxy.getPort());
+        try(var first = new ProxyTcpOverTlsTransport(endpoint, localProxy)) {
+            assertThrows(TlsServerException.class, first::connect);
+        }
+        KeyStore fixture = KeyStore.getInstance(tempHome.resolve(hostname + ".p12").toFile(), STORE_PASSWORD.toCharArray());
+        Storage.saveCertificate(hostname, fixture.getCertificate(hostname));
+        try(var returning = new ProxyTcpOverTlsTransport(endpoint, localProxy)) {
+            assertThrows(TlsServerException.class, returning::connect);
         }
     }
 

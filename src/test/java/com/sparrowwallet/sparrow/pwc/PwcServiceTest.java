@@ -1,5 +1,6 @@
 package com.sparrowwallet.sparrow.pwc;
 
+import com.sparrowwallet.sparrow.io.OwnerOnlyFiles;
 import com.sparrowwallet.drongo.Network;
 import org.bitcoinpurity.pwc.provider.EndpointException;
 import org.bitcoinpurity.pwc.provider.Prompt;
@@ -99,9 +100,9 @@ class PwcServiceTest {
     @EnabledIf("com.sparrowwallet.sparrow.pwc.PwcPlatform#hasNativeLibrary")
     void aLegacySnapshotIsRetiredAndPwcStartsFresh() throws Exception {
         File pwcDir = new File(dir, "pwc");
-        PwcState.createDirectory(pwcDir);
+        OwnerOnlyFiles.createDirectory(pwcDir.toPath());
         Path legacy = pwcDir.toPath().resolve(PwcState.LEGACY_SNAPSHOT);
-        PwcState.createFile(legacy);
+        OwnerOnlyFiles.createFile(legacy);
         Files.writeString(legacy, "legacy test snapshot");
         PwcService service = service();
         service.start();

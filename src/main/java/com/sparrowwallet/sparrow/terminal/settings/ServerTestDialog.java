@@ -200,7 +200,7 @@ public class ServerTestDialog extends DialogWindow {
         String reason = exception.getCause() != null ? exception.getCause().getMessage() : exception.getMessage();
         if(exception instanceof TlsServerException && exception.getCause() != null) {
             TlsServerException tlsServerException = (TlsServerException)exception;
-            if(tlsServerException.isCertificatePathFailure()) {
+            if(tlsServerException.isCertificatePinFailure()) {
                 File configCrtFile = Config.get().getElectrumServerCert();
                 File savedCrtFile = Storage.getCertificateFile(tlsServerException.getServer().getHost());
                 if(savedCrtFile == null) {

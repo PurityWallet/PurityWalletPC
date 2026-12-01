@@ -274,7 +274,7 @@ public class PwcWalletBackend implements WalletBackend {
                 continue;
             }
             boolean locked = forms.stream().anyMatch(PwcView.Form::locked);
-            boolean syncing = forms.stream().anyMatch(PwcView.Form::syncing);
+            boolean syncing = forms.stream().anyMatch(form -> form.history().state() == SyncState.SYNCING);
             WalletState state = locked ? WalletState.LOCKED : (syncing ? WalletState.SYNCING : WalletState.READY);
             entries.add(new WalletEntry(walletId, master, state, accounts));
         }
@@ -472,21 +472,11 @@ public class PwcWalletBackend implements WalletBackend {
 
             BalanceComponents components = new BalanceComponents(confirmed, pendingSelf, pendingExternal, pendingOutgoing,
                     pendingSelf + pendingExternal - pendingOutgoing, spendable, locked, immature);
-            return new Balance(accountId, network(), components, updatedAt(view, account, wallet), syncStatus(view, wallet));
+            PwcView.History history = account.form().history();
+            Instant updatedAt = history.lastSuccess() == null ? Instant.ofEpochMilli(account.form().walletFileModified()) : history.lastSuccess();
+            SyncStatus sync = new SyncStatus(view.connected() ? history.state() : SyncState.OFFLINE, tip(view, wallet.master()));
+            return new Balance(accountId, network(), components, updatedAt, sync);
         }));
-    }
-
-    private static SyncStatus syncStatus(PwcView view, WalletEntry wallet) {
-        SyncState state = !view.connected() ? SyncState.OFFLINE : (wallet.state() == WalletState.SYNCING ? SyncState.SYNCING : SyncState.SYNCED);
-        return new SyncStatus(state, tip(view, wallet.master()));
-    }
-
-    private Instant updatedAt(PwcView view, AccountEntry account, WalletEntry wallet) {
-        if(syncStatus(view, wallet).state() == SyncState.SYNCED) {
-            return clock.instant();
-        }
-        Instant syncedAt = account.form().syncedAt();
-        return syncedAt != null ? syncedAt : Instant.ofEpochMilli(account.form().walletFileModified());
     }
 
     @Override

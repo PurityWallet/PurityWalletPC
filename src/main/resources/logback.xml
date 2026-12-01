@@ -16,6 +16,9 @@
     <logger name="org.flywaydb.core.internal.database.base.Schema" level="WARN" />
     <logger name="org.flywaydb.core.internal.schemahistory.JdbcTableSchemaHistory" level="WARN" />
     <logger name="org.flywaydb.core.internal.license.VersionPrinter" level="WARN" />
+    <!-- These HTTP client loggers include signed URLs, request bodies and error responses. -->
+    <logger name="com.sparrowwallet.tern.http.client.JettyHttpClient" level="OFF" />
+    <logger name="com.sparrowwallet.tern.http.client.JacksonHttpClient" level="OFF" />
     <logger name="org.eclipse.jetty" level="INFO" />
     <logger name="org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler" level="OFF" />
     <logger name="org.springframework.core.KotlinDetector" level="OFF" />

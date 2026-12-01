@@ -249,7 +249,9 @@ public class ElectrumServer {
                 boolean localNetworkAddress = !Protocol.isOnionAddress(hostAndPort) && !PublicElectrumServer.isPublicServer(hostAndPort)
                         && IpAddressMatcher.isLocalNetworkAddress(hostAndPort.getHost());
 
-                if(!localNetworkAddress && Config.get().isUseProxy() && proxyServer != null && !proxyServer.isBlank()) {
+                if(electrumServer == coreElectrumServer && cormorant != null) {
+                    transport = cormorant.createTransport();
+                } else if(!localNetworkAddress && Config.get().isUseProxy() && proxyServer != null && !proxyServer.isBlank()) {
                     HostAndPort proxy = HostAndPort.fromString(proxyServer);
                     if(electrumServerCert != null) {
                         transport = protocol.getTransport(hostAndPort, electrumServerCert, proxy);

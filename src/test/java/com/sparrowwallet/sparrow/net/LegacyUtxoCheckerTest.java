@@ -1,5 +1,9 @@
 package com.sparrowwallet.sparrow.net;
 
+import com.google.common.net.HostAndPort;
+import com.sparrowwallet.drongo.protocol.*;
+import com.sparrowwallet.drongo.psbt.PSBT;
+import com.sparrowwallet.drongo.wallet.BlockTransaction;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sparrowwallet.tern.http.client.HttpResponseException;
@@ -89,21 +93,54 @@ class LegacyUtxoCheckerTest {
     }
 
     @Test
-    void inputMetadataComesFromExactPsbtOutpointsAndMissingDataStaysUnknown() {
-        var tx = new com.sparrowwallet.drongo.protocol.Transaction();
-        tx.addInput(com.sparrowwallet.drongo.protocol.Sha256Hash.wrap(TXID), 1, new com.sparrowwallet.drongo.protocol.Script(new byte[0]));
-        tx.addInput(com.sparrowwallet.drongo.protocol.Sha256Hash.wrap("cd".repeat(32)), 0, new com.sparrowwallet.drongo.protocol.Script(new byte[0]));
-        tx.addOutput(1000, new com.sparrowwallet.drongo.protocol.Script(new byte[0]));
-        var psbt = new com.sparrowwallet.drongo.psbt.PSBT(tx);
-        psbt.getPsbtInputs().getFirst().setWitnessUtxo(new com.sparrowwallet.drongo.protocol.TransactionOutput(null, 1234, new com.sparrowwallet.drongo.protocol.Script(new byte[]{0x51})));
-        var inputs = LegacyUtxoChecker.inputs(tx, psbt, null, null);
-        assertEquals(new LegacyUtxoChecker.Utxo(TXID, 1, 1234, "51"), inputs.getFirst());
-        assertEquals(new LegacyUtxoChecker.Utxo("cd".repeat(32), 0, -1, null), inputs.getLast());
-        var previous = new com.sparrowwallet.drongo.protocol.Transaction();
-        previous.addOutput(1234, new com.sparrowwallet.drongo.protocol.Script(new byte[]{0x51}));
-        var hash = com.sparrowwallet.drongo.protocol.Sha256Hash.wrap("cd".repeat(32));
-        var history = Map.of(hash, new com.sparrowwallet.drongo.wallet.BlockTransaction(hash, 970000, new Date(), 0L, previous));
-        assertEquals(new LegacyUtxoChecker.Utxo(hash.toString(), 0, 1234, "51"), LegacyUtxoChecker.inputs(tx, null, null, history).getLast());
+    void onlyTxidBoundOutputsProvideReplayMetadata() {
+        Script script = new Script(new byte[]{0x51});
+        Transaction parent = new Transaction();
+        parent.addOutput(1234, script);
+        Transaction spend = new Transaction();
+        spend.addInput(parent.getTxId(), 0, script);
+        spend.addOutput(1000, script);
+        PSBT psbt = new PSBT(spend);
+        var input = psbt.getPsbtInputs().getFirst();
+        var unknown = new LegacyUtxoChecker.Utxo(parent.getTxId().toString(), 0, -1, null);
+        var verified = new LegacyUtxoChecker.Utxo(parent.getTxId().toString(), 0, 1234, "51");
+        input.setWitnessUtxo(parent.getOutputs().getFirst());
+        assertEquals(unknown, LegacyUtxoChecker.inputs(spend, psbt, null, Map.of()).getFirst());
+        var history = Map.of(parent.getTxId(), new BlockTransaction(parent.getTxId(), 1, null, null, parent));
+        assertEquals(verified, LegacyUtxoChecker.inputs(spend, psbt, null, history).getFirst());
+        input.setWitnessUtxo(new TransactionOutput(null, 1235, script));
+        assertEquals(unknown, LegacyUtxoChecker.inputs(spend, psbt, null, history).getFirst());
+        input.setWitnessUtxo(null);
+        input.setNonWitnessUtxo(parent);
+        assertEquals(verified, LegacyUtxoChecker.inputs(spend, psbt, null, Map.of()).getFirst());
+        input.setNonWitnessUtxo(spend);
+        assertEquals(unknown, LegacyUtxoChecker.inputs(spend, psbt, null, history).getFirst());
+        var wrongHistory = Map.of(parent.getTxId(), new BlockTransaction(parent.getTxId(), 1, null, null, spend));
+        assertEquals(unknown, LegacyUtxoChecker.inputs(spend, null, null, wrongHistory).getFirst());
+    }
+
+    @Test
+    void proxyRequiredChecksWaitForAnAvailableRoute() throws Exception {
+        var proxy = HostAndPort.fromParts("localhost", 9050);
+        List<HostAndPort> routes = new ArrayList<>();
+        var service = new LegacyUtxoChecker.CheckService(List.of(COIN)) {
+            @Override
+            Map<LegacyUtxoChecker.Utxo, LegacyUtxoChecker.Status> checkOnline(String api, HostAndPort route) {
+                routes.add(route);
+                return Map.of(COIN, SHARED);
+            }
+        };
+        for(Network network : List.of(Network.MAINNET, Network.SIGNET)) {
+            routes.clear();
+            assertEquals(UNKNOWN, service.check(network, true, true, null).get(COIN));
+            assertEquals(UNKNOWN, service.check(network, false, true, proxy).get(COIN));
+            assertTrue(routes.isEmpty());
+            assertEquals(SHARED, service.check(network, true, true, proxy).get(COIN));
+            assertEquals(UNKNOWN, service.check(network, true, true, null).get(COIN));
+            assertEquals(List.of(proxy), routes);
+            assertEquals(SHARED, service.check(network, true, false, null).get(COIN));
+            assertNull(routes.getLast());
+        }
     }
 
     @org.junit.jupiter.api.Tag("checkpoint")

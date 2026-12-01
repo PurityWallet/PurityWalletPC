@@ -6,6 +6,9 @@ import com.sparrowwallet.drongo.protocol.Sha256Hash;
 import com.sparrowwallet.drongo.protocol.Transaction;
 import com.sparrowwallet.drongo.wallet.Wallet;
 import com.sparrowwallet.sparrow.AppServices;
+import com.sparrowwallet.sparrow.event.DisconnectionEvent;
+import com.sparrowwallet.sparrow.event.WalletHistoryClearedEvent;
+import com.sparrowwallet.sparrow.event.WalletHistoryFinishedEvent;
 import com.sparrowwallet.sparrow.event.WalletHistoryStatusEvent;
 import com.sparrowwallet.sparrow.io.Config;
 import com.sparrowwallet.sparrow.net.ElectrumServer;
@@ -14,6 +17,7 @@ import com.sparrowwallet.sparrow.wallet.WalletForm;
 import javafx.application.Platform;
 import org.bitcoinpurity.pwc.provider.ErrorCode;
 import org.bitcoinpurity.pwc.provider.PwcException;
+import org.bitcoinpurity.pwc.provider.SyncState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,7 +25,6 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -29,41 +32,42 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class AppPwcHost implements PwcHost {
     private static final Logger log = LoggerFactory.getLogger(AppPwcHost.class);
 
-    private final Set<Wallet> syncing = Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-    private final Map<Wallet, Instant> synced = Collections.synchronizedMap(new WeakHashMap<>());
+    private final Map<Wallet, PwcView.History> history = Collections.synchronizedMap(new WeakHashMap<>());
     private final AtomicBoolean scheduled = new AtomicBoolean();
     private volatile PwcView view = PwcView.EMPTY;
     private volatile boolean active;
-
-    private static Wallet master(Wallet wallet) {
-        return wallet.isMasterWallet() ? wallet : wallet.getMasterWallet();
-    }
 
     public void setActive(boolean active) {
         this.active = active;
         if(active) {
             publishSoon();
         } else {
-            syncing.clear();
-            synced.clear();
             view = PwcView.EMPTY;
         }
     }
 
     @Subscribe
     public void walletHistoryStatus(WalletHistoryStatusEvent event) {
-        if(!active) {
-            return;
+        Wallet wallet = event.getWallet();
+        if(wallet != null) {
+            history.compute(wallet, (key, previous) -> {
+                if(event instanceof WalletHistoryFinishedEvent) {
+                    return new PwcView.History(SyncState.SYNCED, Instant.now());
+                }
+                return new PwcView.History(event.isLoading() ? SyncState.SYNCING : SyncState.UNKNOWN, previous == null ? null : previous.lastSuccess());
+            });
+            publishSoon();
         }
-        Wallet master = master(event.getWallet());
-        if(event.isLoading()) {
-            syncing.add(master);
-        } else {
-            syncing.remove(master);
-            if(event.getErrorMessage() == null) {
-                synced.put(master, Instant.now());
-            }
-        }
+    }
+
+    @Subscribe
+    public void disconnected(DisconnectionEvent event) {
+        history.replaceAll((wallet, previous) -> new PwcView.History(SyncState.UNKNOWN, previous.lastSuccess()));
+    }
+
+    @Subscribe
+    public void historyCleared(WalletHistoryClearedEvent event) {
+        history.remove(event.getWallet());
     }
 
     /** Any event may change what PWC reports; bursts of events are coalesced into one capture. */
@@ -87,10 +91,7 @@ public class AppPwcHost implements PwcHost {
     void publish() {
         Config config = Config.get();
         List<WalletForm> forms = openWalletForms();
-        List<Wallet> openMasters = forms.stream().map(WalletForm::getMasterWallet).toList();
-        syncing.retainAll(openMasters);
-        synced.keySet().retainAll(openMasters);
-        view = PwcView.capture(forms, syncing::contains, synced::get, connected(), AppServices.getCurrentBlockHeight(),
+        view = PwcView.capture(forms, wallet -> history.getOrDefault(wallet, PwcView.History.UNKNOWN), connected(), AppServices.getCurrentBlockHeight(),
                 AppServices.getTargetBlockFeeRates(), AppServices.getMinimumRelayFeeRate(), config.isIncludeMempoolOutputs(), config.isGroupByAddress());
     }
 
