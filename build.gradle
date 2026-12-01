@@ -217,8 +217,7 @@ application {
     mainModule = 'com.sparrowwallet.sparrow'
     mainClass = 'com.sparrowwallet.sparrow.SparrowWallet'
 
-    applicationDefaultJvmArgs = ["-XX:+HeapDumpOnOutOfMemoryError",
-                                 "--enable-native-access=com.sparrowwallet.drongo",
+    applicationDefaultJvmArgs = ["--enable-native-access=com.sparrowwallet.drongo",
                                  "--enable-native-access=com.sun.jna",
                                  "--enable-native-access=javafx.graphics",
                                  "--enable-native-access=com.fazecast.jSerialComm",

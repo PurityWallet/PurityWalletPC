@@ -29,6 +29,14 @@ class PackagingTest(unittest.TestCase):
         self.assertEqual("1.2.0", info["CFBundleShortVersionString"])
         self.assertEqual("1.2.0", info["CFBundleVersion"])
 
+    def test_wallet_launcher_defaults_do_not_enable_oom_heap_dumps(self):
+        build = (ROOT / "build.gradle").read_text()
+        for setting in ("applicationDefaultJvmArgs", "jvmArgs"):
+            defaults = re.findall(rf"(?m)^\s*{setting}\s*\+?=\s*\[([^\]]*)\]", build)
+            self.assertTrue(defaults, setting)
+            for args in defaults:
+                self.assertNotIn("-XX:+HeapDumpOnOutOfMemoryError", args, setting)
+
     def test_launchers(self):
         self.assertTrue((ROOT / "puritywallet").is_file())
         self.assertTrue((ROOT / "puritywallet.bat").is_file())

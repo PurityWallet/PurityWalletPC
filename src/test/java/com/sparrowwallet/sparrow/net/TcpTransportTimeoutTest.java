@@ -13,6 +13,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
+import java.io.StringReader;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -225,6 +226,21 @@ public class TcpTransportTimeoutTest {
                 assertEquals(response, assertTimeoutPreemptively(limit, () -> transport.pass(pingRequest(1))));
             } finally {
                 transport.close();
+            }
+        }
+    }
+
+    @Test
+    public void newlineTerminatedResponsesRespectTheExactCharacterLimit() throws Exception {
+        for(int limit : new int[]{16, 8192, 8200}) {
+            try(TcpTransport transport = new TcpTransport(HostAndPort.fromString("localhost"))) {
+                transport.socket = new Socket();
+                transport.maxResponseChars = limit;
+                String payload = "a".repeat(limit);
+                StringReader input = new StringReader(payload + "\n" + payload + "b\n");
+                assertEquals(payload, transport.readInputStream(input));
+                IOException error = assertThrows(IOException.class, () -> transport.readInputStream(input), "limit " + limit);
+                assertEquals("Server response exceeded " + limit + " characters", error.getMessage());
             }
         }
     }

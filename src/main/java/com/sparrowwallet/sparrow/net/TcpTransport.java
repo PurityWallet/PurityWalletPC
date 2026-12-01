@@ -384,22 +384,22 @@ public class TcpTransport implements CloseableTransport, TimeoutCounter {
                 readBufferEnd = read;
             }
 
-            for(int i = readBufferPos; i < readBufferEnd; i++) {
-                if(readBuffer[i] == '\n') {
-                    line.append(readBuffer, readBufferPos, i - readBufferPos);
-                    readBufferPos = i + 1;
-                    if(!line.isEmpty() && line.charAt(line.length() - 1) == '\r') {
-                        line.setLength(line.length() - 1);
-                    }
-
-                    return line.toString();
-                }
+            int end = readBufferPos;
+            while(end < readBufferEnd && readBuffer[end] != '\n') {
+                end++;
             }
-
-            line.append(readBuffer, readBufferPos, readBufferEnd - readBufferPos);
-            readBufferPos = readBufferEnd;
-            if(line.length() > maxResponseChars) {
+            int count = end - readBufferPos;
+            if(count > maxResponseChars - line.length()) {
                 throw new IOException("Server response exceeded " + maxResponseChars + " characters");
+            }
+            line.append(readBuffer, readBufferPos, count);
+            readBufferPos = end;
+            if(readBufferPos < readBufferEnd) {
+                readBufferPos++;
+                if(!line.isEmpty() && line.charAt(line.length() - 1) == '\r') {
+                    line.setLength(line.length() - 1);
+                }
+                return line.toString();
             }
         }
 
