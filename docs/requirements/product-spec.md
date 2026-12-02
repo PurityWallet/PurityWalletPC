@@ -178,4 +178,5 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 | Menu | Help > Show Log File opens `puritywallet.log` in the PurityWallet state directory (`Storage.getStateHome()`), or reports "Log file unavailable" with that path when it does not exist |
 | Directory | The logback `appDir` (`PropertyDefiner`, application `puritywallet`) and `Storage.getStateHome()` (storage name `PurityWallet`) resolve to the same state directory |
 | Messages | Error messages that refer to the log name `puritywallet.log` |
-| Acceptance | A packaging check ties the menu's file name to the `FILE` appender's file name |
+| Home with log level | With `-d`, the log is written to the configured home also when `-l` is given: the home is set before the log level starts logging |
+| Acceptance | A packaging check ties the menu's file name to the `FILE` appender's file name; a regression test launches with `-l` and `-d` and finds the log in the configured home only |

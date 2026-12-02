@@ -76,12 +76,16 @@ public class SparrowWallet {
             System.exit(0);
         }
 
+        //Logback resolves the log directory once, on first use, so the home must be set before the level is applied
+        if(args.dir != null) {
+            System.setProperty(APP_HOME_PROPERTY, args.dir);
+        }
+
         if(args.level != null) {
             Drongo.setRootLogLevel(args.level);
         }
 
         if(args.dir != null) {
-            System.setProperty(APP_HOME_PROPERTY, args.dir);
             getLogger().info("Using configured PurityWallet home folder of " + args.dir);
         }
 

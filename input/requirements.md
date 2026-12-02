@@ -106,4 +106,5 @@ Compare this fork with upstream Sparrow Wallet (`sparrowwallet/sparrow` master a
 
 ## REQ-019: Show Log File opens the PurityWallet log — adopted
 Help > Show Log File opens `puritywallet.log`, the file that the logback `FILE` appender writes, in the PurityWallet state directory. Messages that refer the user to the log name `puritywallet.log`, not `sparrow.log`. The file name stays `puritywallet.log` when the log rolls to `puritywallet.1.log`.
-- Acceptance: a packaging check fails while the menu or a message names any other file, and passes once they name the `FILE` appender's file.
+- The log is written to the configured home whatever the order of `-d` and `-l` on the command line, and whether or not `-l` is given.
+- Acceptance: a packaging check fails while the menu or a message names any other file, and passes once they name the `FILE` appender's file. A regression test starts the application with `-l` and `-d` and finds the log in the configured home only.
