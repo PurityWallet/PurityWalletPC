@@ -35,3 +35,5 @@ The released base task numbers 001–004 are retained; the mobile donation and i
 - [TASK-026: Bring in upstream Sparrow batch 4 (privacy and network)](TASK-026.md)
 - [TASK-027: Bring in upstream Sparrow batch 5 (server robustness and SPV)](TASK-027.md)
 - [TASK-028: Bring in upstream Sparrow batch 6 (other fixes and accessibility)](TASK-028.md)
+- [TASK-029: Open the PurityWallet log from Help > Show Log File](TASK-029.md)
+- [TASK-030: Write the log to the configured home when -l and -d are combined](TASK-030.md)

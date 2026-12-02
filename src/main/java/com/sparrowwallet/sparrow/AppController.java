@@ -553,7 +553,7 @@ public class AppController implements Initializable {
     }
 
     public void showLogFile(ActionEvent event) throws IOException {
-        File logFile = new File(Storage.getStateHome(), "sparrow.log");
+        File logFile = new File(Storage.getStateHome(), "puritywallet.log");
         if(logFile.exists()) {
             AppServices.get().getApplication().getHostServices().showDocument(logFile.toPath().toUri().toString());
         } else {
@@ -747,7 +747,7 @@ public class AppController implements Initializable {
                 Platform.runLater(() -> {
                     Throwable e = failEvent.getSource().getException();
                     log.error("Error fetching transaction " + txId.toString(), e);
-                    showErrorDialog("Error fetching transaction", "The server returned an error when fetching the transaction. The server response is contained in sparrow.log");
+                    showErrorDialog("Error fetching transaction", "The server returned an error when fetching the transaction. The server response is contained in puritywallet.log");
                 });
             });
             transactionReferenceService.start();
