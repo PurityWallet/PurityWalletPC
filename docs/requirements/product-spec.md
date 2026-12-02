@@ -171,7 +171,17 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 | Batch 6 | Upstream screen reader and keyboard access in upstream order; remaining send, transaction, device, terminal and Bitcoin Core fixes; jzbar 0.5.0; `1 234,56` unit format; dependencies from Maven Central instead of `code.sparrowwallet.com`; titles say PurityWallet; Bitcoin Purity Core keeps one wallet transaction request at a time |
 | Acceptance | Strict dependency verification; regression, desktop and packaging tests pass |
 
-## REQ-019: Checkpoint gate before packaging — adopted
+## REQ-019: Show Log File opens the PurityWallet log — adopted
+
+| Item | Specification |
+|---|---|
+| Menu | Help > Show Log File opens `puritywallet.log` in the PurityWallet state directory (`Storage.getStateHome()`), or reports "Log file unavailable" with that path when it does not exist |
+| Directory | The logback `appDir` (`PropertyDefiner`, application `puritywallet`) and `Storage.getStateHome()` (storage name `PurityWallet`) resolve to the same state directory |
+| Messages | Error messages that refer to the log name `puritywallet.log` |
+| Home with log level | With `-d`, the log is written to the configured home also when `-l` is given: the home is set before the log level starts logging |
+| Acceptance | A packaging check ties the menu's file name to the `FILE` appender's file name; a regression test launches with `-l` and `-d` and finds the log in the configured home only |
+
+## REQ-020: Checkpoint gate before packaging — adopted
 
 | Item | Specification |
 |---|---|

@@ -117,7 +117,7 @@ class PackagingTest(unittest.TestCase):
         self.assertIn("codesign --verify --deep --strict", workflow)
 
     def test_package_workflow_verifies_checkpoints_before_building(self):
-        """REQ-019: no package is built until the live checkpoint gate passes."""
+        """REQ-020: no package is built until the live checkpoint gate passes."""
         workflow = (ROOT / ".github/workflows/package.yaml").read_text()
         self.assertRegex(workflow, r"(?m)^  verify-checkpoint:\n    runs-on: ubuntu-22.04$")
         self.assertRegex(workflow, r"(?m)^  build:\n    needs: verify-checkpoint$")
@@ -211,6 +211,24 @@ class PackagingTest(unittest.TestCase):
         self.assertEqual("${appDir}/puritywallet.%i.log", appender.findtext("rollingPolicy/fileNamePattern"))
         self.assertEqual(("1", "1"), (appender.findtext("rollingPolicy/minIndex"), appender.findtext("rollingPolicy/maxIndex")))
         self.assertEqual("10MB", appender.findtext("triggeringPolicy/maxFileSize"))
+
+    def test_show_log_file_opens_the_file_logback_writes(self):
+        """REQ-019: Help > Show Log File opens the FILE appender's log in the state directory logback writes to."""
+        import xml.etree.ElementTree as ET
+        config = ET.parse(ROOT / "src/main/resources/logback.xml").getroot()
+        app_dir = next(d for d in config.iter("define") if d.get("name") == "appDir")
+        self.assertEqual("com.sparrowwallet.drongo.PropertyDefiner", app_dir.get("class"))
+        wallet = (ROOT / "src/main/java/com/sparrowwallet/sparrow/SparrowWallet.java").read_text()
+        self.assertIn("STORAGE_NAME = APP_NAME;", wallet)
+        app_name = re.search(r'APP_NAME = "([^"]+)";', wallet).group(1)
+        # ApplicationDir lowercases the name for every state directory, so both resolve to the same folder
+        self.assertEqual(app_name.lower(), app_dir.findtext("application").lower())
+        appender = next(a for a in config.iter("appender") if a.get("name") == "FILE")
+        log_name = appender.findtext("file").removeprefix("${appDir}/")
+        controller = (ROOT / "src/main/java/com/sparrowwallet/sparrow/AppController.java").read_text()
+        expected = f'new File(Storage.getStateHome(), "{log_name}")'
+        self.assertTrue(expected in controller, "AppController.showLogFile must use " + expected)
+        self.assertFalse("sparrow.log" in controller, "AppController must not name sparrow.log")
 
     def test_license_and_release_notices(self):
         self.assertIn("Apache License", (ROOT / "LICENSE").read_text())

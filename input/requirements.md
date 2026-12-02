@@ -104,7 +104,12 @@ Compare this fork with upstream Sparrow Wallet (`sparrowwallet/sparrow` master a
 - Batch 6, the remaining fixes and accessibility: the upstream screen reader and keyboard access commits in upstream order, the remaining send, transaction, device, terminal and Bitcoin Core fixes, jzbar 0.5.0, the `1 234,56` unit format, and the move of the `code.sparrowwallet.com` dependencies to Maven Central. Window titles and names that screen readers announce say PurityWallet. Bitcoin Purity Core reports 1.x versions, so it keeps one wallet transaction request at a time where upstream batches them for Bitcoin Core v28 and later. The version bumps, the JDK and Tor upgrades, the commits for removed features and the upstream verification metadata cleanup `3ca7c4b` are not brought in.
 - Acceptance: dependency verification stays strict, and the regression, desktop and packaging tests pass.
 
-## REQ-019: Checkpoint gate before packaging — adopted
+## REQ-019: Show Log File opens the PurityWallet log — adopted
+Help > Show Log File opens `puritywallet.log`, the file that the logback `FILE` appender writes, in the PurityWallet state directory. Messages that refer the user to the log name `puritywallet.log`, not `sparrow.log`. The file name stays `puritywallet.log` when the log rolls to `puritywallet.1.log`.
+- The log is written to the configured home whatever the order of `-d` and `-l` on the command line, and whether or not `-l` is given.
+- Acceptance: a packaging check fails while the menu or a message names any other file, and passes once they name the `FILE` appender's file. A regression test starts the application with `-l` and `-d` and finds the log in the configured home only.
+
+## REQ-020: Checkpoint gate before packaging — adopted
 Run `./gradlew :verifyCheckpoint` in the manual Package workflow before any package is built.
 - The check runs once, in its own `verify-checkpoint` job on `ubuntu-22.04`, with the pinned Temurin release. The PWC packages credentials are passed to its Gradle step only.
 - Every packaging job waits for it, so the workflow builds no package when the compiled in checkpoints or the live mainnet and signet header checks fail.
