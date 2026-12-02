@@ -17,8 +17,11 @@ import com.sparrowwallet.sparrow.net.ElectrumServer;
 import javafx.application.Platform;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.SimpleDoubleProperty;
+import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
+import javafx.scene.AccessibleAttribute;
+import javafx.scene.AccessibleRole;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
@@ -105,6 +108,11 @@ public class TransactionController implements Initializable {
 
     private void initializeTxTree() {
         txTreeWidthProperty.bind(txSplitPane.widthProperty().multiply(txSplitPane.getDividers().getFirst().positionProperty()));
+        txtree.minWidthProperty().addListener((_, oldWidth, newWidth) -> {
+            if(newWidth.doubleValue() < oldWidth.doubleValue() && txSplitPane.getWidth() > 0 && txtree.getWidth() <= oldWidth.doubleValue() + 1) {
+                Platform.runLater(() -> txSplitPane.setDividerPosition(0, newWidth.doubleValue() / txSplitPane.getWidth()));
+            }
+        });
 
         HeadersForm headersForm = new HeadersForm(txdata);
         TreeItem<TransactionForm> rootItem = new TreeItem<>(headersForm);
@@ -192,6 +200,20 @@ public class TransactionController implements Initializable {
                     }
                 }
             }
+
+            @Override
+            public Object queryAccessibleAttribute(AccessibleAttribute attribute, Object... parameters) {
+                //Empty cells fill the space below the tree and have nothing to read
+                if(isEmpty()) {
+                    if(attribute == AccessibleAttribute.ROLE) {
+                        return AccessibleRole.NODE;
+                    } else if(attribute == AccessibleAttribute.CHILDREN) {
+                        return FXCollections.emptyObservableList();
+                    }
+                }
+
+                return super.queryAccessibleAttribute(attribute, parameters);
+            }
         });
 
         txdata.signingWalletProperty().addListener((observable, oldValue, newValue) -> {
@@ -262,8 +284,10 @@ public class TransactionController implements Initializable {
                     if(transactionForm == childForm) {
                         detailPane = txdetail;
                         txdetail.setViewOrder(0);
+                        txdetail.setVisible(true);
                     } else {
                         txdetail.setViewOrder(1);
+                        txdetail.setVisible(false);
                     }
                 }
 

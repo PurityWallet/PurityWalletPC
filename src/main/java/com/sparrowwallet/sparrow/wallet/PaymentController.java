@@ -294,36 +294,7 @@ public class PaymentController extends WalletFormController implements Initializ
     public void initializeView() {
         updateOpenWallets();
         openWallets.prefWidthProperty().bind(address.widthProperty());
-        openWallets.valueProperty().addListener((observable, oldValue, newValue) -> {
-            if(newValue == payNymWallet) {
-                PayNymDialog payNymDialog = new PayNymDialog(sendController.getWalletForm().getWalletId(), PayNymDialog.Operation.SEND);
-                payNymDialog.initOwner(scanQrButton.getScene().getWindow());
-                Optional<PayNym> optPayNym = payNymDialog.showAndWait();
-                optPayNym.ifPresent(this::setPayNym);
-            } else if(newValue == nfcCardWallet) {
-                DeviceGetAddressDialog deviceGetAddressDialog = new DeviceGetAddressDialog(Collections.emptyList());
-                deviceGetAddressDialog.initOwner(scanQrButton.getScene().getWindow());
-                Optional<Address> optAddress = deviceGetAddressDialog.showAndWait();
-                if(optAddress.isPresent()) {
-                    address.setText(optAddress.get().toString());
-                    label.requestFocus();
-                }
-            } else if(newValue != null) {
-                if(newValue.getPolicyType() == PolicyType.SINGLE_SP) {
-                    address.setText(newValue.getSilentPaymentScanAddress().getSilentPaymentAddress().getAddress());
-                } else {
-                    List<Address> existingAddresses = getOtherAddresses();
-                    WalletNode freshNode = newValue.getFreshNode(KeyPurpose.RECEIVE);
-                    Address freshAddress = freshNode.getAddress();
-                    while(existingAddresses.contains(freshAddress) || (freshNode.getLabel() != null && !freshNode.getLabel().isEmpty())) {
-                        freshNode = newValue.getFreshNode(KeyPurpose.RECEIVE, freshNode);
-                        freshAddress = freshNode.getAddress();
-                    }
-                    address.setText(freshAddress.toString());
-                }
-                label.requestFocus();
-            }
-        });
+        address.setOnChoose(this::selectOpenWallet);
         openWallets.setCellFactory(c -> new ListCell<>() {
             @Override
             protected void updateItem(Wallet wallet, boolean empty) {
@@ -394,12 +365,12 @@ public class PaymentController extends WalletFormController implements Initializ
         });
 
         amountUnit.getSelectionModel().select(BitcoinUnit.BTC.equals(sendController.getBitcoinUnit(Config.get().getBitcoinUnit())) ? 0 : 1);
-        amount.setTextFormatter(new CoinTextFormatter(Config.get().getUnitFormat(), amountUnit.getValue()));
+        amount.setTextFormatter(createAmountFormatter(Config.get().getUnitFormat(), amountUnit.getValue()));
         amount.textProperty().addListener(amountListener);
 
         amountUnit.valueProperty().addListener((observable, oldValue, newValue) -> {
             Long value = getRecipientValueSats(oldValue);
-            amount.setTextFormatter(new CoinTextFormatter(Config.get().getUnitFormat(), newValue));
+            amount.setTextFormatter(createAmountFormatter(Config.get().getUnitFormat(), newValue));
             if(value != null) {
                 UnitFormat unitFormat = Config.get().getUnitFormat() == null ? UnitFormat.DOT : Config.get().getUnitFormat();
                 DecimalFormat df = new DecimalFormat("#.#", unitFormat.getDecimalFormatSymbols());
@@ -523,13 +494,44 @@ public class PaymentController extends WalletFormController implements Initializ
         openWallets.setItems(FXCollections.observableList(openWalletList));
     }
 
+    private void selectOpenWallet(Wallet newValue) {
+        if(newValue == payNymWallet) {
+            PayNymDialog payNymDialog = new PayNymDialog(sendController.getWalletForm().getWalletId(), PayNymDialog.Operation.SEND);
+            payNymDialog.initOwner(scanQrButton.getScene().getWindow());
+            Optional<PayNym> optPayNym = payNymDialog.showAndWait();
+            optPayNym.ifPresent(this::setPayNym);
+        } else if(newValue == nfcCardWallet) {
+            DeviceGetAddressDialog deviceGetAddressDialog = new DeviceGetAddressDialog(Collections.emptyList());
+            deviceGetAddressDialog.initOwner(scanQrButton.getScene().getWindow());
+            Optional<Address> optAddress = deviceGetAddressDialog.showAndWait();
+            if(optAddress.isPresent()) {
+                address.setText(optAddress.get().toString());
+                label.requestFocus();
+            }
+        } else if(newValue != null) {
+            if(newValue.getPolicyType() == PolicyType.SINGLE_SP) {
+                address.setText(newValue.getSilentPaymentScanAddress().getSilentPaymentAddress().getAddress());
+            } else {
+                List<Address> existingAddresses = getOtherAddresses();
+                WalletNode freshNode = newValue.getFreshNode(KeyPurpose.RECEIVE);
+                Address freshAddress = freshNode.getAddress();
+                while(existingAddresses.contains(freshAddress) || (freshNode.getLabel() != null && !freshNode.getLabel().isEmpty())) {
+                    freshNode = newValue.getFreshNode(KeyPurpose.RECEIVE, freshNode);
+                    freshAddress = freshNode.getAddress();
+                }
+                address.setText(freshAddress.toString());
+            }
+            label.requestFocus();
+        }
+    }
+
     private Node getOpenWalletIcon(Wallet wallet) {
         if(wallet == payNymWallet) {
-            return getPayNymGlyph();
+            return new DecorativePane(getPayNymGlyph());
         }
 
         if(wallet == nfcCardWallet) {
-            return getNfcCardGlyph();
+            return new DecorativePane(getNfcCardGlyph());
         }
 
         Wallet masterWallet = wallet.isMasterWallet() ? wallet : wallet.getMasterWallet();
@@ -631,6 +633,14 @@ public class PaymentController extends WalletFormController implements Initializ
         return (this != paymentController && payNymProperty.get() != null && payNymProperty.get().paymentCode().equals(paymentController.payNymProperty.get().paymentCode()));
     }
 
+    private CoinTextFormatter createAmountFormatter(UnitFormat unitFormat, BitcoinUnit bitcoinUnit) {
+        return new CoinTextFormatter(unitFormat, bitcoinUnit, btcAmount -> {
+            amountUnit.getSelectionModel().select(BitcoinUnit.BTC);
+            amount.setText(btcAmount);
+            amount.end();
+        });
+    }
+
     private Long getRecipientValueSats() {
         return getRecipientValueSats(amountUnit.getSelectionModel().getSelectedItem());
     }
@@ -642,7 +652,7 @@ public class PaymentController extends WalletFormController implements Initializ
     private Long getRecipientValueSats(UnitFormat unitFormat, BitcoinUnit bitcoinUnit) {
         if(amount.getText() != null && !amount.getText().isEmpty()) {
             UnitFormat format = unitFormat == null ? UnitFormat.DOT : unitFormat;
-            double fieldValue = Double.parseDouble(amount.getText().replaceAll(Pattern.quote(format.getGroupingSeparator()), "").replaceAll(",", "."));
+            double fieldValue = Double.parseDouble(amount.getText().replaceAll(Pattern.quote(format.getGroupingSeparator()), "").replaceAll(Pattern.quote(format.getDecimalSeparator()), "."));
             return bitcoinUnit.getSatsValue(fieldValue);
         }
 
@@ -778,6 +788,7 @@ public class PaymentController extends WalletFormController implements Initializ
         amount.textProperty().removeListener(amountListener);
         amount.setText("");
         amount.textProperty().addListener(amountListener);
+        amountUnit.getSelectionModel().select(sendController.getBitcoinUnit(Config.get().getBitcoinUnit()));
 
         fiatAmount.setText("");
         setSendMax(false);
@@ -966,7 +977,7 @@ public class PaymentController extends WalletFormController implements Initializ
     public void unitFormatChanged(UnitFormatChangedEvent event) {
         if(amount.getTextFormatter() instanceof CoinTextFormatter coinTextFormatter && coinTextFormatter.getUnitFormat() != event.getUnitFormat()) {
             Long value = getRecipientValueSats(coinTextFormatter.getUnitFormat(), amountUnit.getSelectionModel().getSelectedItem());
-            amount.setTextFormatter(new CoinTextFormatter(event.getUnitFormat(), amountUnit.getValue()));
+            amount.setTextFormatter(createAmountFormatter(event.getUnitFormat(), amountUnit.getValue()));
 
             if(value != null) {
                 setRecipientValueSats(value);

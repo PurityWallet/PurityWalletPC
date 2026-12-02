@@ -334,6 +334,36 @@ Built with Temurin 25.0.2+10 and Gradle 9.1.0 on the batch 2 pins. See [TASK-027
 - `:verifyCheckpoint` could not run here. The session's egress proxy does not carry raw TLS to the Electrum ports 50002 and 60002 and resets the handshake, so it must be run on a machine with direct access before release.
 - Not run here: the Windows MSI and macOS DMG builds (PR CI), and `:verifyCheckpoint`.
 
+### Batch 6 results — 2026-11-30
+Built with Temurin 25.0.2+10 and Gradle 9.1.0 on the batch 2 pins. See [TASK-028](tasks/TASK-028.md).
+
+- A desktop check was added first: the welcome window title names PurityWallet. It failed while the dialog had no title, and passes once `cd56ab7` gives the dialog a title that `bda8e7d` makes name PurityWallet.
+- Cherry-picked in upstream order (66 commits): `fdd5c2a`, `0b23f27`, `5f3feaa`, `8548aef`, `28fd2c9`, `bd8c9a7`, `9545cd5`, `de2b547`, `572cd12`, `a08f5ff`, `0b8f237`, `10044a1`, `641d87e`, `dab98e6`, `2fb12be`, `a2c88fd`, `63bc206`, `cdadd76`, `dfa9782`, `5b18668`, `71dc95d`, `aaa0293`, `ccb6627`, `cd56ab7`, `d4cae70`, `7d43eb0`, `057ff65`, `66fba50`, `4c275f6`, `de4b421`, `e5c0cb1`, `ea39b09`, `20c1aea`, `4f5f5ee`, `2c4c372`, `96a82ff`, `04cd941`, `dd4b0ad`, `32d30fb`, `66b3f71`, `67b51a4`, `21ca0a4`, `830c286`, `7d93ed2`, `a7d6733`, `2e9e2d2`, `1356b2c`, `26765f2`, `34413b2`, `4aed804`, `46684fe`, `2971002`, `5242c52`, `d1a2266`, `53c2e16`, `1f3c2c5`, `6a1520c`, `3ef0d30`, `5316f48`, `a18db11`, `0c28eaf`, `868fa08`, `86e5231`, `806358e`, `f044870` and `5b823db`.
+- Not brought in:
+  - the version bumps `22655a1` and `72182ee`, and the repository and build notes `1ebbc57` and `6a83c9a`;
+  - `d8e679d` and `8cdfab3` (JDK, TASK-022) and `ab2f00e` (Tor 0.4.9.16, decision of 2026-11-28);
+  - `c21a458` and `77b1b50` (testnet5 and libbitcoin public servers) and `646a11d` (historical fiat rates), for features this project does not offer;
+  - `62b2f7e` and `e2cc144`, already covered by the batch 2 pins and tern 1.1.4;
+  - `3ca7c4b`: this project's verification metadata already holds the Jetty 12.1.15 checksums (batch 4) and keeps the entries of its own dependency graph.
+- Adaptations:
+  - `28fd2c9` keeps the Bitcoin Purity Core server type text.
+  - `bd8c9a7` takes upstream's current locktime listeners, which keep the first selection handling that batch 3 brought in with `44e7ee9`.
+  - `66fba50` keeps the imports for the PurityWallet logo in `DialogImage` and `WalletModelImage`.
+  - `2c4c372` does not import the removed `VersionCheckService`.
+  - `96a82ff` adds the hidden name label after the initial name that `2bf2830` sets, as upstream does.
+  - `dd4b0ad` keeps the PurityWallet image in the search wallet dialog.
+  - `7d93ed2` keeps the PWC provider dependency.
+  - `26765f2` leaves out the stray `-n/config` and `-n/lark/trezor.json` files that upstream added, and the terminal settings keep no currency or exchange rate options.
+  - `86e5231` keeps the PurityWallet window title.
+  - `806358e` keeps the PWC GitHub Packages registry. Its verification metadata changes are applied to this project's file: bwt-jni, bokmakierie and fxsvgimage under `com.sparrowwallet`, tern 1.1.4 checksums, and the Maven Central hid4java and usb4java POMs.
+  - `bda8e7d` names PurityWallet in the welcome window title that `cd56ab7` adds. It also adds a test that Bitcoin Purity Core, whose 1.x versions are below the v28 batch version of `1356b2c`, is sent one request per transaction.
+- No other Sparrow-branded UI text is added.
+- Under strict dependency verification and a UTF-8 locale, with Maven Central read through Google's mirror, `xvfb-run ./gradlew :test :desktopTest :jpackageImage` passed:
+  - 591 regression tests, with the same 7 skips as before;
+  - 20 desktop tests.
+- The 23 packaging tests also passed. The Linux app image carries `libzbar.so` from jzbar 0.5.0.
+- Not run here: QR scanning through jzbar 0.5.0, the Windows MSI and macOS DMG builds (PR CI), and `:verifyCheckpoint` (see batch 5).
+
 ### Upstream commits
 Each subject is upstream's. "Cherry-pick" shows the result of the in-order simulation described above.
 

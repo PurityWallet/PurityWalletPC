@@ -214,6 +214,7 @@ public class SendController extends WalletFormController implements Initializabl
 
             Tooltip tooltip = new Tooltip("Target inclusion within " + target + " blocks");
             targetBlocks.setTooltip(tooltip);
+            targetBlocks.setAccessibleText(tooltip.getText());
 
             userFeeSet.set(false);
             for(Tab tab : paymentTabs.getTabs()) {
@@ -367,21 +368,23 @@ public class SendController extends WalletFormController implements Initializabl
         feeSelectionToggleGroup.selectToggle(feeRatesSelection == FeeRatesSelection.BLOCK_TARGET ? targetBlocksToggle :
                 (feeRatesSelection == FeeRatesSelection.MEMPOOL_SIZE ? mempoolSizeToggle : recentBlocksToggle));
         feeSelectionToggleGroup.selectedToggleProperty().addListener((observable, oldValue, newValue) -> {
-            if(newValue != null) {
+            if(newValue == null) {
+                oldValue.setSelected(true);
+            } else {
                 FeeRatesSelection newFeeRatesSelection = (FeeRatesSelection)newValue.getUserData();
                 Config.get().setFeeRatesSelection(newFeeRatesSelection);
                 EventManager.get().post(new FeeRatesSelectionChangedEvent(getWalletForm().getWallet(), newFeeRatesSelection));
-            };
+            }
         });
 
         BitcoinUnit unit = getBitcoinUnit(Config.get().getBitcoinUnit());
         feeAmountUnit.getSelectionModel().select(BitcoinUnit.BTC.equals(unit) ? 0 : 1);
-        fee.setTextFormatter(new CoinTextFormatter(Config.get().getUnitFormat(), feeAmountUnit.getValue()));
+        fee.setTextFormatter(createFeeFormatter(Config.get().getUnitFormat(), feeAmountUnit.getValue()));
         fee.textProperty().addListener(feeListener);
 
         feeAmountUnit.valueProperty().addListener((observable, oldValue, newValue) -> {
             Long value = getFeeValueSats(oldValue);
-            fee.setTextFormatter(new CoinTextFormatter(Config.get().getUnitFormat(), newValue));
+            fee.setTextFormatter(createFeeFormatter(Config.get().getUnitFormat(), newValue));
             if(value != null) {
                 setFeeValueSats(value);
             }
@@ -457,6 +460,11 @@ public class SendController extends WalletFormController implements Initializabl
         privacyToggle.setOnAction(event -> {
             Config.get().setSendOptimizationStrategy(OptimizationStrategy.PRIVACY);
             updateTransaction();
+        });
+        optimizationToggleGroup.selectedToggleProperty().addListener((observable, oldValue, newValue) -> {
+            if(newValue == null) {
+                oldValue.setSelected(true);
+            }
         });
         setPreferredOptimizationStrategy();
         updatePrivacyAnalysis(null);
@@ -791,6 +799,14 @@ public class SendController extends WalletFormController implements Initializabl
         }
     }
 
+    private CoinTextFormatter createFeeFormatter(UnitFormat unitFormat, BitcoinUnit bitcoinUnit) {
+        return new CoinTextFormatter(unitFormat, bitcoinUnit, btcAmount -> {
+            feeAmountUnit.getSelectionModel().select(BitcoinUnit.BTC);
+            fee.setText(btcAmount);
+            fee.end();
+        });
+    }
+
     private Long getFeeValueSats() {
         return getFeeValueSats(feeAmountUnit.getSelectionModel().getSelectedItem());
     }
@@ -802,7 +818,7 @@ public class SendController extends WalletFormController implements Initializabl
     private Long getFeeValueSats(UnitFormat unitFormat, BitcoinUnit bitcoinUnit) {
         if(fee.getText() != null && !fee.getText().isEmpty()) {
             UnitFormat format = unitFormat == null ? UnitFormat.DOT : unitFormat;
-            double fieldValue = Double.parseDouble(fee.getText().replaceAll(Pattern.quote(format.getGroupingSeparator()), "").replaceAll(",", "."));
+            double fieldValue = Double.parseDouble(fee.getText().replaceAll(Pattern.quote(format.getGroupingSeparator()), "").replaceAll(Pattern.quote(format.getDecimalSeparator()), "."));
             return bitcoinUnit.getSatsValue(fieldValue);
         }
 
@@ -847,6 +863,7 @@ public class SendController extends WalletFormController implements Initializabl
         blockTargetFeeRatesChart.select(target);
         Tooltip tooltip = new Tooltip("Target inclusion within " + target + " blocks");
         targetBlocks.setTooltip(tooltip);
+        targetBlocks.setAccessibleText(tooltip.getText());
         targetBlocks.valueProperty().addListener(targetBlocksListener);
     }
 
@@ -1141,6 +1158,7 @@ public class SendController extends WalletFormController implements Initializabl
         fee.textProperty().removeListener(feeListener);
         fee.setText("");
         fee.textProperty().addListener(feeListener);
+        feeAmountUnit.getSelectionModel().select(getBitcoinUnit(Config.get().getBitcoinUnit()));
 
         cpfpFeeRate.setVisible(false);
         fiatFeeAmount.setText("");
@@ -1621,9 +1639,12 @@ public class SendController extends WalletFormController implements Initializabl
         transactionDiagram.update(transactionDiagram.getWalletTransaction());
         setEffectiveFeeRate(getWalletTransaction());
         setFeeRate(getFeeRate());
+        blockTargetFeeRatesChart.setUnitFormat(event.getUnitFormat());
+        mempoolSizeFeeRatesChart.update(getMempoolHistogram());
+        feeRange.refreshTickLabels();
         if(fee.getTextFormatter() instanceof CoinTextFormatter coinTextFormatter && coinTextFormatter.getUnitFormat() != event.getUnitFormat()) {
             Long value = getFeeValueSats(coinTextFormatter.getUnitFormat(), feeAmountUnit.getSelectionModel().getSelectedItem());
-            fee.setTextFormatter(new CoinTextFormatter(event.getUnitFormat(), feeAmountUnit.getValue()));
+            fee.setTextFormatter(createFeeFormatter(event.getUnitFormat(), feeAmountUnit.getValue()));
 
             if(value != null) {
                 setFeeValueSats(value);

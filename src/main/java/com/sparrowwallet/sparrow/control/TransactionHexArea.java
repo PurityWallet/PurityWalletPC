@@ -11,7 +11,6 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.stage.Popup;
-import org.fxmisc.richtext.CodeArea;
 import org.fxmisc.richtext.event.MouseOverTextEvent;
 import org.fxmisc.richtext.model.StyleSpan;
 
@@ -22,7 +21,7 @@ import java.util.*;
 
 import static org.fxmisc.richtext.model.TwoDimensional.Bias.Backward;
 
-public class TransactionHexArea extends CodeArea {
+public class TransactionHexArea extends ReadOnlyCodeArea {
     private static final int TRUNCATE_AT = 30000;
     private static final int SEGMENTS_INTERVAL = 250;
 
@@ -149,7 +148,7 @@ public class TransactionHexArea extends CodeArea {
         //Outputs
         for(int i = 0; i < transaction.getOutputs().size(); i++) {
             TransactionOutput output = transaction.getOutputs().get(i);
-            cursor = addSegment(segments, cursor, 8 * 2, i, "output-" + getIndexedStyleClass(i, selectedOutputIndex, "value"));
+            cursor = addSegment(segments, cursor, 8 * 2, i, "output-" + getIndexedStyleClass(i, selectedOutputIndex, "value", "other-value"));
             VarInt scriptLen = new VarInt(output.getScriptBytes().length);
             cursor = addSegment(segments, cursor, scriptLen.getSizeInBytes() * 2, i, "output-" + getIndexedStyleClass(i, selectedOutputIndex, "pubkeyscript-length"));
             cursor = addSegment(segments, cursor, (int) scriptLen.value * 2, i, "output-" + getIndexedStyleClass(i, selectedOutputIndex, "pubkeyscript"));
@@ -197,11 +196,15 @@ public class TransactionHexArea extends CodeArea {
     }
 
     private String getIndexedStyleClass(int iterableIndex, int selectedIndex, String styleClass) {
+        return getIndexedStyleClass(iterableIndex, selectedIndex, styleClass, "other");
+    }
+
+    private String getIndexedStyleClass(int iterableIndex, int selectedIndex, String styleClass, String otherStyleClass) {
         if (selectedIndex == -1 || selectedIndex == iterableIndex) {
             return styleClass;
         }
 
-        return "other";
+        return otherStyleClass;
     }
 
     private boolean isSignature(byte[] data) {

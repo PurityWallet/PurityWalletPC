@@ -16,10 +16,6 @@
     -fx-prompt-text-fill: gray;
 }
 
-.button{
-    -fx-focus-traversable: false;
-}
-
 .button:hover{
     -fx-text-fill: white;
 }
@@ -165,6 +161,15 @@ HorizontalHeaderColumn > TableColumnHeader.column-header.table-column{
     -fx-text-fill: white;
 }
 
+.root #tabs > .tab-header-area > .headers-region > .tab .tab-label {
+    -fx-text-fill: derive(white, -8%);
+}
+
+.root #tabs > .tab-header-area > .headers-region > .tab:selected .tab-label,
+.root #tabs > .tab-header-area > .headers-region > .tab:hover .tab-label {
+    -fx-text-fill: white;
+}
+
 .root .wallet-subtabs > .tab-header-area > .headers-region > .tab {
     -fx-background-color: derive(#2284bb, 32%);
 }
@@ -220,7 +225,7 @@ HorizontalHeaderColumn > TableColumnHeader.column-header.table-column{
 .root .script-pubkey { -fx-fill: #c678dd }
 .root .script-redeem, .root .script-controlblock { -fx-fill: derive(#e06c75, 20%) }
 .root .script-other { -fx-fill: #c8ccd4 }
-.root .hide-amounts .output-value { -fx-fill: derive(-fx-control-inner-background, -50%) }
+.root .hide-amounts .output-value, .root .hide-amounts .output-other-value { -fx-fill: derive(-fx-control-inner-background, -50%) }
 
 .root #txhex {
     -fx-background-color: derive(-fx-control-inner-background, -50%);

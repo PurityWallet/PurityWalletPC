@@ -27,7 +27,6 @@ version = '1.2.0'
 
 repositories {
     mavenCentral()
-    maven { url = uri('https://code.sparrowwallet.com/api/packages/sparrowwallet/maven') }
     maven {
         url = uri('https://maven.pkg.github.com/BitcoinPurity/pwc-spec')
         credentials {
@@ -104,13 +103,13 @@ dependencies {
         exclude group: 'org.openjfx', module: 'javafx-web'
         exclude group: 'org.openjfx', module: 'javafx-media'
     }
-    implementation('dev.bwt:bwt-jni:0.1.8')
+    implementation('com.sparrowwallet:bwt-jni:0.1.8')
     implementation('net.sourceforge.javacsv:javacsv:2.0')
     implementation ('org.slf4j:slf4j-api:2.0.17')
     implementation('org.slf4j:jul-to-slf4j:2.0.17') {
         exclude group: 'org.slf4j'
     }
-    implementation('com.sparrowwallet.bokmakierie:bokmakierie:1.0')
+    implementation('com.sparrowwallet:bokmakierie:1.0')
     implementation('com.sparrowwallet:tern:1.1.4')
     implementation('io.reactivex.rxjava2:rxjava:2.2.21')
     implementation('io.reactivex.rxjava2:rxjavafx:2.2.2')
@@ -119,10 +118,10 @@ dependencies {
     implementation('com.github.librepdf:openpdf:1.3.43')
     implementation('com.googlecode.lanterna:lanterna:3.1.5')
     implementation('net.coobird:thumbnailator:0.4.21')
-    implementation('com.github.hervegirod:fxsvgimage:1.1')
+    implementation('com.sparrowwallet:fxsvgimage:1.1')
     implementation('com.sparrowwallet:toucan:0.9.0')
     implementation('com.jcraft:jzlib:1.1.3')
-    implementation('io.github.doblon8:jzbar:0.4.0')
+    implementation('io.github.doblon8:jzbar:0.5.0')
     implementation('org.bitcoinpurity.pwc:pwc-provider-java:0.2.1')
     testCompileOnly('ch.qos.logback:logback-classic:1.5.32') {
         exclude group: 'org.slf4j'
@@ -591,6 +590,7 @@ tasks.register('extractNativeLibraries') {
 extraJavaModuleInfo {
     module('no.tornado:tornadofx-controls', 'tornadofx.controls') {
         exports('tornadofx.control')
+        exports('tornadofx.control.skin')
         requires('javafx.controls')
     }
     module('com.github.arteam:simple-json-rpc-core', 'simple.json.rpc.core') {

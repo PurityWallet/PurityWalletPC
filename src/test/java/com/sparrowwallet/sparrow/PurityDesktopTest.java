@@ -153,6 +153,11 @@ class PurityDesktopTest {
     }
 
     @Test
+    void welcomeWindowIsTitledForPurityWallet() throws Exception {
+        assertEquals("Welcome to PurityWallet", onFx(() -> new WelcomeDialog().getTitle()));
+    }
+
+    @Test
     void invalidRecipientAndNoWalletDoNotPostSendEvents() throws Exception {
         onFx(() -> {
             AppServices.openDonation();

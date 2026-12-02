@@ -14,13 +14,9 @@
 <?import com.sparrowwallet.sparrow.control.FiatLabel?>
 <?import com.sparrowwallet.drongo.BitcoinUnit?>
 <?import org.controlsfx.glyphfont.Glyph?>
-<?import javafx.geometry.Insets?>
 <?import com.sparrowwallet.sparrow.control.ComboBoxTextField?>
 
 <GridPane styleClass="send-form" hgap="10.0" vgap="10.0" stylesheets="@payment.css, @send.css, @wallet.css, @../script.css, @../general.css" xmlns="http://javafx.com/javafx/10.0.2-internal" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.sparrowwallet.sparrow.wallet.PaymentController">
-    <padding>
-        <Insets top="10.0" bottom="10.0" />
-    </padding>
     <columnConstraints>
         <ColumnConstraints prefWidth="410" hgrow="SOMETIMES" />
         <ColumnConstraints prefWidth="200" />
@@ -33,7 +29,7 @@
         <Fieldset inputGrow="ALWAYS">
             <Field text="Pay to:">
                 <StackPane>
-                    <ComboBox fx:id="openWallets" />
+                    <ComboBox fx:id="openWallets" accessibleText="Choose a wallet to pay to" />
                     <ComboBoxTextField fx:id="address" styleClass="address-text-field" comboProperty="$openWallets">
                         <tooltip>
                             <Tooltip text="Address, payment code or bitcoin: URI"/>
@@ -58,7 +54,7 @@
                         </FXCollections>
                     </items>
                 </ComboBox>
-                <Label style="-fx-pref-width: 15" />
+                <Region style="-fx-pref-width: 15" />
                 <FiatLabel fx:id="fiatAmount" />
                 <Group managed="false" translateY="38">
                     <Label fx:id="amountStatus" text="Insufficient funds">
@@ -79,20 +75,20 @@
                     </Label>
                 </Group>
                 <Region style="-fx-pref-width: 5" />
-                <ToggleButton fx:id="maxButton" text="Max" onAction="#setMaxInput" />
+                <ToggleButton fx:id="maxButton" text="Max" onAction="#setMaxInput" minWidth="-Infinity" />
             </Field>
         </Fieldset>
     </Form>
     <Form GridPane.columnIndex="2" GridPane.rowIndex="0">
         <Fieldset inputGrow="ALWAYS" style="-fx-padding: 5 0 0 0">
             <HBox>
-                <Button text="" fx:id="scanQrButton" onAction="#scanQrAddress" prefHeight="30">
+                <Button accessibleText="Scan QR Code" text="" fx:id="scanQrButton" onAction="#scanQrAddress" prefHeight="30" minWidth="-Infinity">
                     <graphic>
                         <Glyph fontFamily="Font Awesome 5 Free Solid" fontSize="12" icon="CAMERA" />
                     </graphic>
                 </Button>
                 <Region HBox.hgrow="ALWAYS" />
-                <Button fx:id="addPaymentButton" text="Add" onAction="#addPayment" prefHeight="30">
+                <Button fx:id="addPaymentButton" text="Add" onAction="#addPayment" prefHeight="30" minWidth="-Infinity">
                     <graphic>
                         <Glyph fontFamily="Font Awesome 5 Free Solid" fontSize="12" icon="PLUS" />
                     </graphic>

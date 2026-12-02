@@ -1,3 +1,4 @@
+// Modified for PurityWallet on 2026-11-30; see LICENSE and NOTICE.
 package com.sparrowwallet.sparrow;
 
 import javafx.event.ActionEvent;
@@ -12,6 +13,7 @@ public class WelcomeDialog extends Dialog<Mode> {
     public WelcomeDialog() {
         final DialogPane dialogPane = getDialogPane();
         AppServices.setStageIcon(dialogPane.getScene().getWindow());
+        setTitle("Welcome to PurityWallet");
         AppServices.onEscapePressed(dialogPane.getScene(), this::close);
 
         try {
