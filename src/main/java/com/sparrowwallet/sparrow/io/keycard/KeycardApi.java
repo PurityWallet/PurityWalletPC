@@ -33,14 +33,18 @@ public class KeycardApi extends CardApi {
     private static final Logger log = LoggerFactory.getLogger(KeycardApi.class);
 
     private final WalletModel cardType;
-    private final KeycardTransport cardTransport;
+    private final CardChannel cardTransport;
     private final KeycardCommandSet cardProtocol;
     private final String pin;
     private String basePath = null;
 
     public KeycardApi(WalletModel cardType, String pin) throws CardException {
+        this(cardType, pin, new KeycardTransport(Identifiers.getKeycardInstanceAID()));
+    }
+
+    KeycardApi(WalletModel cardType, String pin, CardChannel cardTransport) throws CardException {
         this.cardType = cardType;
-        this.cardTransport = new KeycardTransport(Identifiers.getKeycardInstanceAID());
+        this.cardTransport = cardTransport;
         this.cardProtocol = new KeycardCommandSet(cardTransport);
         this.pin = pin;
 
@@ -56,10 +60,9 @@ public class KeycardApi extends CardApi {
         return getStatus().hasMasterKey();
     }
 
-    //TODO
     @Override
     public void initialize(int slot, byte[] seedBytes) throws CardException {
-        // TODO check device certificate
+        cardProtocol.verifyAuthenticity();
         ApplicationInfo cardStatus = this.getStatus();
 
         if(!cardStatus.isInitializedCard()) {

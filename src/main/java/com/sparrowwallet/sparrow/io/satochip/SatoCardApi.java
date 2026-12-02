@@ -37,8 +37,12 @@ public class SatoCardApi extends CardApi {
     private String basePath = null;
 
     public SatoCardApi(WalletModel cardType, String pin) throws CardException {
+        this(cardType, pin, new SatochipCommandSet());
+    }
+
+    SatoCardApi(WalletModel cardType, String pin, SatochipCommandSet cardProtocol) {
         this.cardType = cardType;
-        this.cardProtocol = new SatochipCommandSet();
+        this.cardProtocol = cardProtocol;
         this.pin = pin;
     }
 
@@ -48,26 +52,27 @@ public class SatoCardApi extends CardApi {
         return cardStatus.isInitialized(); // setupDone && isSeeded
     }
 
-    //TODO
     @Override
     public void initialize(int slot, byte[] seedBytes) throws CardException {
-        // TODO check device certificate
-        SatoCardStatus cardStatus = this.getStatus();
-
-        APDUResponse rapdu;
-        if(!cardStatus.isSetupDone()) {
-            byte maxPinTries = 5;
-            rapdu = this.cardProtocol.cardSetup(maxPinTries, pin.getBytes(StandardCharsets.UTF_8));
-            // check ok
+        cardProtocol.verifyAuthenticity();
+        SatoCardStatus status = getStatus();
+        if(!status.isSetupDone()) {
+            requireSuccess(cardProtocol.cardSetup((byte)5, pin.getBytes(StandardCharsets.UTF_8)), "setup");
+        }
+        if(!status.isSeeded()) {
+            requireSuccess(cardProtocol.cardVerifyPIN(0, pin), "PIN verification");
+            requireSuccess(cardProtocol.cardBip32ImportSeed(seedBytes), "seed import");
         }
 
-        if(!cardStatus.isSeeded()) {
-            // check pin
-            rapdu = this.cardProtocol.cardVerifyPIN(0, pin);
-            // todo: check PIN response
+        cardProtocol.cardGetStatus();
+        if(!getStatus().isInitialized()) {
+            throw new CardException("Satochip did not confirm that the seed was initialized");
+        }
+    }
 
-            rapdu = this.cardProtocol.cardBip32ImportSeed(seedBytes);
-            // check ok
+    private static void requireSuccess(APDUResponse response, String operation) throws CardException {
+        if(response.getSw() != APDUResponse.SW_OK) {
+            throw new CardException("Satochip %s failed (status %04X)".formatted(operation, response.getSw()));
         }
     }
 

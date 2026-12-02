@@ -13,6 +13,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
+import java.io.StringReader;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -53,6 +54,23 @@ public class TcpTransportTimeoutTest {
     @AfterAll
     public static void tearDown() {
         System.clearProperty(SparrowWallet.APP_HOME_PROPERTY);
+    }
+
+    @Test
+    void builtInElectrumEndpointsRequireCaTrustForDirectAndProxiedFirstConnections() throws Exception {
+        for(PublicElectrumServer endpoint : PublicElectrumServer.values()) {
+            var host = endpoint.getServer().getHostAndPort();
+            for(var transport : java.util.List.of(new TcpOverTlsTransport(host),
+                    new ProxyTcpOverTlsTransport(host, HostAndPort.fromParts("localhost", 9050)))) {
+                assertTrue(transport.usingCaTrust);
+                try(var socket = (javax.net.ssl.SSLSocket)transport.sslSocketFactory.createSocket()) {
+                    assertThrows(IOException.class, () -> transport.startHandshake(socket));
+                    assertEquals("HTTPS", socket.getSSLParameters().getEndpointIdentificationAlgorithm());
+                }
+                assertFalse(transport.shouldSaveCertificate());
+            }
+        }
+        assertFalse(new TcpOverTlsTransport(HostAndPort.fromParts("private.example", 50002)).usingCaTrust);
     }
 
     @Test
@@ -208,6 +226,21 @@ public class TcpTransportTimeoutTest {
                 assertEquals(response, assertTimeoutPreemptively(limit, () -> transport.pass(pingRequest(1))));
             } finally {
                 transport.close();
+            }
+        }
+    }
+
+    @Test
+    public void newlineTerminatedResponsesRespectTheExactCharacterLimit() throws Exception {
+        for(int limit : new int[]{16, 8192, 8200}) {
+            try(TcpTransport transport = new TcpTransport(HostAndPort.fromString("localhost"))) {
+                transport.socket = new Socket();
+                transport.maxResponseChars = limit;
+                String payload = "a".repeat(limit);
+                StringReader input = new StringReader(payload + "\n" + payload + "b\n");
+                assertEquals(payload, transport.readInputStream(input));
+                IOException error = assertThrows(IOException.class, () -> transport.readInputStream(input), "limit " + limit);
+                assertEquals("Server response exceeded " + limit + " characters", error.getMessage());
             }
         }
     }

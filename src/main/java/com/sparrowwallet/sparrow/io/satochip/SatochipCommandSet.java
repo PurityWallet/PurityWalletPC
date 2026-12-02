@@ -29,7 +29,12 @@ public class SatochipCommandSet {
 
     private static final int MAX_SECURE_CHANNEL_RESETS = 3;
 
-    private final SatoCardTransport cardTransport;
+    interface Transport {
+        APDUResponse send(APDUCommand command) throws CardException;
+        void disconnect() throws CardException;
+    }
+
+    private final Transport cardTransport;
     private final SecureChannelSession secureChannel;
     private SatoCardStatus status;
     private SatochipParser parser = null;
@@ -42,7 +47,11 @@ public class SatochipCommandSet {
      * Creates a SatochipCommandSet using the given APDU Channel
      */
     public SatochipCommandSet() throws CardException {
-        this.cardTransport = new SatoCardTransport(SATOCHIP_AID);
+        this(new SatoCardTransport(SATOCHIP_AID));
+    }
+
+    SatochipCommandSet(Transport cardTransport) {
+        this.cardTransport = cardTransport;
         this.secureChannel = new SecureChannelSession();
         this.parser = new SatochipParser();
     }
@@ -64,6 +73,10 @@ public class SatochipCommandSet {
     /****************************************
      *                AUTHENTIKEY           *
      ****************************************/
+
+    void verifyAuthenticity() throws CardException {
+        SatochipAttestation.verify(this::cardTransmit);
+    }
 
     public APDUResponse cardTransmit(APDUCommand plainApdu) {
         // we try to transmit the APDU until we receive the answer or we receive an unrecoverable error

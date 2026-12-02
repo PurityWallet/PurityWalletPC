@@ -220,8 +220,8 @@ public class FileWalletExportPane extends TitledDescriptionPane {
             return new Task<>() {
                 @Override
                 protected Void call() throws Exception {
-                    try(OutputStream outputStream = new FileOutputStream(file)) {
-                        exporter.exportWallet(wallet, outputStream, password);
+                    try {
+                        exporter.exportWalletToFile(wallet, file.toPath(), password);
                     } finally {
                         if(password != null) {
                             wallet.clearPrivate();

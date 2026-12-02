@@ -1,5 +1,6 @@
 package com.sparrowwallet.sparrow.io.keycard;
 
+import javax.smartcardio.CardException;
 import java.io.IOException;
 
 /**
@@ -21,6 +22,8 @@ public interface CardChannel {
      * @return true if connected, false otherwise
      */
     boolean isConnected();
+
+    void disconnect() throws CardException;
 
     /**
      * Returns the iteration count for deriving the pairing key from the pairing password. The default is 50000 and is

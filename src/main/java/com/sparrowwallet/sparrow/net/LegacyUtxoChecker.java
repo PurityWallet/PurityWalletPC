@@ -1,12 +1,15 @@
 package com.sparrowwallet.sparrow.net;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.net.HostAndPort;
 import com.sparrowwallet.drongo.Network;
 import com.sparrowwallet.drongo.Utils;
 import com.sparrowwallet.drongo.protocol.*;
 import com.sparrowwallet.drongo.psbt.PSBT;
+import com.sparrowwallet.drongo.psbt.PSBTInput;
 import com.sparrowwallet.drongo.wallet.*;
 import com.sparrowwallet.sparrow.AppServices;
+import com.sparrowwallet.sparrow.io.Config;
 import com.sparrowwallet.tern.http.client.HttpResponseException;
 import javafx.concurrent.Service;
 import javafx.concurrent.Task;
@@ -116,20 +119,31 @@ public class LegacyUtxoChecker {
         List<Utxo> inputs = new ArrayList<>();
         for(int i = 0; i < transaction.getInputs().size(); i++) {
             TransactionOutPoint outpoint = transaction.getInputs().get(i).getOutpoint();
-            TransactionOutput output = psbt == null ? null : psbt.getPsbtInputs().get(i).getUtxo();
-            if(output == null) {
-                BlockTransaction previous = wallet == null ? null : wallet.getWalletTransaction(outpoint.getHash());
-                if(previous == null && inputTransactions != null) {
-                    previous = inputTransactions.get(outpoint.getHash());
-                }
-                if(previous != null && previous.getTransaction() != null && outpoint.getIndex() < previous.getTransaction().getOutputs().size()) {
-                    output = previous.getTransaction().getOutputs().get((int)outpoint.getIndex());
-                }
+            PSBTInput input = psbt == null ? null : psbt.getPsbtInputs().get(i);
+            BlockTransaction known = wallet == null ? null : wallet.getWalletTransaction(outpoint.getHash());
+            TransactionOutput output = verifiedOutput(outpoint, known == null ? null : known.getTransaction());
+            if(output == null && inputTransactions != null) {
+                known = inputTransactions.get(outpoint.getHash());
+                output = verifiedOutput(outpoint, known == null ? null : known.getTransaction());
+            }
+            if(input != null && input.getNonWitnessUtxo() != null) {
+                //A supplied complete parent must agree with the outpoint even if the wallet also knows it.
+                output = verifiedOutput(outpoint, input.getNonWitnessUtxo());
+            }
+            TransactionOutput witness = input == null ? null : input.getWitnessUtxo();
+            if(output != null && witness != null && (output.getValue() != witness.getValue() || !Arrays.equals(output.getScriptBytes(), witness.getScriptBytes()))) {
+                output = null;
             }
             inputs.add(new Utxo(outpoint.getHash().toString(), outpoint.getIndex(), output == null ? -1 : output.getValue(),
                     output == null ? null : Utils.bytesToHex(output.getScriptBytes())));
         }
         return List.copyOf(inputs);
+    }
+
+    private static TransactionOutput verifiedOutput(TransactionOutPoint outpoint, Transaction parent) {
+        long index = outpoint.getIndex();
+        return parent != null && parent.getTxId().equals(outpoint.getHash()) && index >= 0 && index < parent.getOutputs().size()
+                ? parent.getOutputs().get((int)index) : null;
     }
 
     public static class CheckService extends Service<Map<Utxo, Status>> {
@@ -141,27 +155,37 @@ public class LegacyUtxoChecker {
 
         @Override
         protected Task<Map<Utxo, Status>> createTask() {
-            String api = getApi(Network.get());
+            Network network = Network.get();
             boolean online = AppServices.onlineProperty().get();
-            var proxy = AppServices.getTorProxy();
+            boolean proxyRequired = Config.get().requiresInternalTor() || Config.get().isUseProxy();
+            HostAndPort proxy = AppServices.getTorProxy();
             return new Task<>() {
                 @Override
                 protected Map<Utxo, Status> call() throws Exception {
-                    if(api == null || !online) {
-                        Map<Utxo, Status> results = new HashMap<>();
-                        inputs.forEach(input -> results.put(input, Status.UNKNOWN));
-                        return results;
-                    }
-                    var client = new com.sparrowwallet.tern.http.client.HttpClientService(10_000, new TorHttpProxySupplier(proxy));
-                    try {
-                        var http = client.getHttpClient(com.sparrowwallet.tern.http.client.HttpUsage.DEFAULT);
-                        http.connect();
-                        return new LegacyUtxoChecker(path -> http.getJson(api + path, JsonNode.class, Map.of("Cache-Control", "no-cache"))).check(inputs);
-                    } finally {
-                        client.stop();
-                    }
+                    return check(network, online, proxyRequired, proxy);
                 }
             };
+        }
+
+        Map<Utxo, Status> check(Network network, boolean online, boolean proxyRequired, HostAndPort proxy) throws Exception {
+            String api = getApi(network);
+            if(api == null || !online || (proxyRequired && proxy == null)) {
+                Map<Utxo, Status> results = new HashMap<>();
+                inputs.forEach(input -> results.put(input, Status.UNKNOWN));
+                return results;
+            }
+            return checkOnline(api, proxy);
+        }
+
+        Map<Utxo, Status> checkOnline(String api, HostAndPort proxy) throws Exception {
+            var client = new com.sparrowwallet.tern.http.client.HttpClientService(10_000, new TorHttpProxySupplier(proxy));
+            try {
+                var http = client.getHttpClient(com.sparrowwallet.tern.http.client.HttpUsage.DEFAULT);
+                http.connect();
+                return new LegacyUtxoChecker(path -> http.getJson(api + path, JsonNode.class, Map.of("Cache-Control", "no-cache"))).check(inputs);
+            } finally {
+                client.stop();
+            }
         }
     }
 }

@@ -5,8 +5,10 @@ import com.sparrowwallet.drongo.protocol.Transaction;
 import com.sparrowwallet.drongo.wallet.Wallet;
 import com.sparrowwallet.sparrow.io.Config;
 import com.sparrowwallet.sparrow.wallet.WalletForm;
+import org.bitcoinpurity.pwc.provider.SyncState;
 import org.bitcoinpurity.pwc.provider.PwcException;
 
+import java.time.Instant;
 import java.util.*;
 
 /** A host whose view is captured afresh on each call, unless one is pinned. Wallet-thread actions queue until {@link #runWalletThread()}. */
@@ -27,7 +29,8 @@ class FakeHost implements PwcHost {
     Broadcaster broadcaster;
 
     PwcView capture() {
-        return PwcView.capture(forms, syncing::contains, wallet -> null, connected, height, feeRates, 1.0,
+        return PwcView.capture(forms, wallet -> new PwcView.History(
+                syncing.contains(wallet) ? SyncState.SYNCING : SyncState.SYNCED, Instant.EPOCH), connected, height, feeRates, 1.0,
                 Config.get().isIncludeMempoolOutputs(), Config.get().isGroupByAddress());
     }
 

@@ -5,6 +5,7 @@ import com.google.common.base.Throwables;
 import com.google.common.eventbus.Subscribe;
 import com.google.common.io.Files;
 import com.sparrowwallet.drongo.KeyPurpose;
+import com.sparrowwallet.drongo.Utils;
 import com.sparrowwallet.drongo.address.Address;
 import com.sparrowwallet.drongo.address.InvalidAddressException;
 import com.sparrowwallet.drongo.crypto.BIP38;
@@ -28,8 +29,10 @@ import com.sparrowwallet.sparrow.glyphfont.FontAwesome5;
 import com.sparrowwallet.sparrow.io.CardApi;
 import com.sparrowwallet.sparrow.io.Config;
 import com.sparrowwallet.sparrow.net.ElectrumServer;
+import com.sparrowwallet.sparrow.net.LegacyUtxoChecker;
 import com.sparrowwallet.sparrow.net.ServerType;
 import javafx.application.Platform;
+import javafx.beans.InvalidationListener;
 import javafx.collections.FXCollections;
 import javafx.event.ActionEvent;
 import javafx.scene.control.*;
@@ -73,6 +76,8 @@ public class PrivateKeySweepDialog extends Dialog<Transaction> {
     private final CopyableLabel feeRate;
     private final UnlabeledToggleSwitch ignoreDust;
     private SilentPaymentAddress silentPaymentAddress;
+    private final LegacyReplayGuard legacyReplayGuard = new LegacyReplayGuard();
+    private long sweepRevision;
 
     public PrivateKeySweepDialog(Wallet wallet) {
         final DialogPane dialogPane = getDialogPane();
@@ -245,6 +250,13 @@ public class PrivateKeySweepDialog extends Dialog<Transaction> {
 
         AppServices.onEscapePressed(dialogPane.getScene(), () -> setResult(null));
         AppServices.moveToActiveWindowScreen(this);
+        InvalidationListener invalidateSweep = observable -> sweepRevision++;
+        key.textProperty().addListener(invalidateSweep);
+        keyScriptType.valueProperty().addListener(invalidateSweep);
+        toAddress.textProperty().addListener(invalidateSweep);
+        feeRange.valueProperty().addListener(invalidateSweep);
+        ignoreDust.selectedProperty().addListener(invalidateSweep);
+        showingProperty().addListener(invalidateSweep);
         setResultConverter(dialogButton -> null);
         dialogPane.setPrefWidth(680);
 
@@ -379,6 +391,7 @@ public class PrivateKeySweepDialog extends Dialog<Transaction> {
     }
 
     private void createTransaction() {
+        long revision = ++sweepRevision;
         try {
             DumpedPrivateKey privateKey = getPrivateKey();
             if(silentPaymentAddress != null && !privateKey.getKey().isCompressed()) {
@@ -405,6 +418,9 @@ public class PrivateKeySweepDialog extends Dialog<Transaction> {
 
             ElectrumServer.AddressUtxosService addressUtxosService = new ElectrumServer.AddressUtxosService(fromAddress, since);
             addressUtxosService.setOnSucceeded(successEvent -> {
+                if(!isShowing() || revision != sweepRevision) {
+                    return;
+                }
                 List<TransactionOutput> utxos = addressUtxosService.getValue();
                 if(ignoreDust.isSelected()) {
                     utxos = removeDust(utxos);
@@ -440,6 +456,7 @@ public class PrivateKeySweepDialog extends Dialog<Transaction> {
     }
 
     private void createTransaction(ECKey privKey, ScriptType scriptType, List<TransactionOutput> txOutputs, Payment payment) {
+        long revision = sweepRevision;
         Address destAddress = payment instanceof SilentPayment silentPayment ? computeSilentPaymentAddress(privKey, scriptType, txOutputs, silentPayment) : payment.getAddress();
         ECKey pubKey = ECKey.fromPublicOnly(privKey);
 
@@ -484,6 +501,14 @@ public class PrivateKeySweepDialog extends Dialog<Transaction> {
         }
         transaction.addOutput(new TransactionOutput(transaction, total - fee, destAddress.getOutputScript()));
 
+        List<LegacyUtxoChecker.Utxo> inputs = txOutputs.stream().map(output -> new LegacyUtxoChecker.Utxo(
+                output.getHash().toString(), output.getIndex(), output.getValue(), Utils.bytesToHex(output.getScriptBytes()))).toList();
+        legacyReplayGuard.check(inputs, () -> isShowing() && revision == sweepRevision, getDialogPane().getContent(),
+                () -> signSweep(privKey, scriptType, txOutputs, transaction));
+    }
+
+    private void signSweep(ECKey privKey, ScriptType scriptType, List<TransactionOutput> txOutputs, Transaction transaction) {
+        ECKey pubKey = ECKey.fromPublicOnly(privKey);
         PSBT psbt = new PSBT(transaction);
         //Set witness UTXOs on PSBT inputs first - they are all required when hashing for a Taproot signature
         for(int i = 0; i < txOutputs.size(); i++) {

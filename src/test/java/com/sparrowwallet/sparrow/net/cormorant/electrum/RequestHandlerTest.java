@@ -17,6 +17,39 @@ public class RequestHandlerTest {
     private static final String SCRIPT_HASH = "a".repeat(64);
 
     @Test
+    void onlyTheBridgeTransportCanStartAnRpcSession() throws Exception {
+        var bridge = new ElectrumServerRunnable(null);
+        Thread listener = Thread.ofPlatform().daemon().start(bridge);
+        var transport = bridge.createTransport();
+        try {
+            try(Socket unauthenticated = new Socket(java.net.InetAddress.getLoopbackAddress(), bridge.getPort())) {
+                unauthenticated.setSoTimeout(3000);
+                unauthenticated.getOutputStream().write(new byte[32]);
+                unauthenticated.shutdownOutput();
+                assertEquals(-1, unauthenticated.getInputStream().read());
+            }
+            transport.connect();
+            Thread reader = Thread.ofPlatform().daemon().start(() -> {
+                try {
+                    transport.readInputLoop();
+                } catch(com.sparrowwallet.sparrow.net.ServerException e) {
+                    throw new AssertionError(e);
+                }
+            });
+            String reply = transport.pass("{\"jsonrpc\":\"2.0\",\"method\":\"server.version\",\"params\":[\"wallet\",[\"1.4\",\"1.4\"]],\"id\":1}");
+            assertTrue(reply.contains("\"result\""));
+            transport.close();
+            reader.join(3000);
+            assertFalse(reader.isAlive());
+        } finally {
+            transport.close();
+            bridge.stop();
+            listener.join(3000);
+        }
+        assertThrows(com.sparrowwallet.sparrow.net.ServerException.class, () -> bridge.createTransport().connect());
+    }
+
+    @Test
     public void testNotificationWaitsForResponseInProgress() throws Exception {
         CountDownLatch readerStarted = new CountDownLatch(1);
         CountDownLatch endOfInput = new CountDownLatch(1);

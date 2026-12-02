@@ -14,7 +14,11 @@ import org.slf4j.LoggerFactory;
 
 import java.io.*;
 import java.lang.reflect.Type;
+import java.nio.channels.Channels;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.*;
@@ -309,6 +313,24 @@ public class Electrum implements KeystoreFileImport, WalletImport, WalletExport 
     @Override
     public String getExportFileExtension(Wallet wallet) {
         return wallet.isEncrypted() ? "" : "json";
+    }
+
+    @Override
+    public void exportWalletToFile(Wallet wallet, Path target, String password) throws IOException, ExportException {
+        if(wallet.getKeystores().stream().noneMatch(keystore -> keystore.getSource() == KeystoreSource.SW_SEED)) {
+            WalletExport.super.exportWalletToFile(wallet, target, password);
+            return;
+        }
+        Path temp = target.resolveSibling(".wallet-export-" + UUID.randomUUID() + ".tmp");
+        var channel = OwnerOnlyFiles.openNewFile(temp);
+        try {
+            try(OutputStream output = Channels.newOutputStream(channel)) {
+                exportWallet(wallet, output, password);
+            }
+            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
     }
 
     @Override

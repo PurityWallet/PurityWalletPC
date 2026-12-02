@@ -137,19 +137,45 @@ public class TcpTransport implements CloseableTransport, TimeoutCounter {
     }
 
     protected void writeRequest(String request) throws IOException {
-        if(log.isTraceEnabled()) {
-            log.trace("Sending to electrum server at " + server + ": " + request);
+        if(log.isTraceEnabled() || wireLog.isInfoEnabled()) {
+            String summary = requestSummary(request);
+            log.trace("Sending {} to Electrum server at {}", summary, server);
+            wireLog.info("> {}", summary);
         }
 
         if(socket == null) {
             throw new IllegalStateException("Socket connection has not been established.");
         }
 
-        wireLog.info("> " + request);
-
         PrintWriter out = new PrintWriter(new BufferedWriter(new OutputStreamWriter(socket.getOutputStream(), StandardCharsets.UTF_8)));
         out.println(request);
         out.flush();
+    }
+
+    private static String requestSummary(String request) {
+        //Only the first request envelope is needed to identify a batch; params can contain private keys.
+        try(JsonParser parser = JSON_FACTORY.createParser(request)) {
+            JsonToken start = parser.nextToken();
+            boolean batch = start == JsonToken.START_ARRAY;
+            if((batch ? parser.nextToken() : start) == JsonToken.START_OBJECT) {
+                String method = "request";
+                String id = "?";
+                while(parser.nextToken() == JsonToken.FIELD_NAME) {
+                    String field = parser.currentName();
+                    JsonToken value = parser.nextToken();
+                    if("method".equals(field) && value == JsonToken.VALUE_STRING && parser.getText().matches("[a-z][a-z0-9_.]{0,79}")) {
+                        method = parser.getText();
+                    } else if("id".equals(field) && value == JsonToken.VALUE_NUMBER_INT) {
+                        id = Long.toString(parser.getLongValue());
+                    }
+                    parser.skipChildren();
+                }
+                return (batch ? "batch starting with " : "") + method + " (id " + id + ")";
+            }
+        } catch(IOException ignored) {
+            //Malformed requests must also keep their payload out of logs.
+        }
+        return "request";
     }
 
     private String readResponse() throws IOException {
@@ -276,8 +302,8 @@ public class TcpTransport implements CloseableTransport, TimeoutCounter {
         while(running) {
             try {
                 String received = readInputStream(in);
-                wireLog.info("< " + received);
                 MessageType messageType = getMessageType(received);
+                wireLog.info("< {} ({} characters)", messageType, received.length());
                 if(messageType == MessageType.SUBSCRIPTION_NOTIFICATION) {
                     jsonRpcServer.handle(received, subscriptionService);
                 } else if(messageType == MessageType.OTHER_NOTIFICATION) {
@@ -290,7 +316,7 @@ public class TcpTransport implements CloseableTransport, TimeoutCounter {
                 Thread.currentThread().interrupt();
             } catch(Exception e) {
                 if(!closed) {
-                    log.trace("Connection error while reading", e);
+                    log.trace("Connection error while reading ({})", e.getClass().getSimpleName());
                 }
                 if(running) {
                     //Allow this thread to terminate as we will need to reconnect with a new transport anyway
@@ -358,22 +384,22 @@ public class TcpTransport implements CloseableTransport, TimeoutCounter {
                 readBufferEnd = read;
             }
 
-            for(int i = readBufferPos; i < readBufferEnd; i++) {
-                if(readBuffer[i] == '\n') {
-                    line.append(readBuffer, readBufferPos, i - readBufferPos);
-                    readBufferPos = i + 1;
-                    if(!line.isEmpty() && line.charAt(line.length() - 1) == '\r') {
-                        line.setLength(line.length() - 1);
-                    }
-
-                    return line.toString();
-                }
+            int end = readBufferPos;
+            while(end < readBufferEnd && readBuffer[end] != '\n') {
+                end++;
             }
-
-            line.append(readBuffer, readBufferPos, readBufferEnd - readBufferPos);
-            readBufferPos = readBufferEnd;
-            if(line.length() > maxResponseChars) {
+            int count = end - readBufferPos;
+            if(count > maxResponseChars - line.length()) {
                 throw new IOException("Server response exceeded " + maxResponseChars + " characters");
+            }
+            line.append(readBuffer, readBufferPos, count);
+            readBufferPos = end;
+            if(readBufferPos < readBufferEnd) {
+                readBufferPos++;
+                if(!line.isEmpty() && line.charAt(line.length() - 1) == '\r') {
+                    line.setLength(line.length() - 1);
+                }
+                return line.toString();
             }
         }
 
@@ -508,7 +534,7 @@ public class TcpTransport implements CloseableTransport, TimeoutCounter {
                     : paramCount >= params.required().size() && paramCount <= params.names().size());
             return handled ? MessageType.SUBSCRIPTION_NOTIFICATION : MessageType.OTHER_NOTIFICATION;
         } catch(Exception e) {
-            log.warn("Could not parse JSON-RPC message from server: " + e.getMessage());
+            log.warn("Could not parse JSON-RPC message from server");
             return MessageType.RESPONSE;
         }
     }

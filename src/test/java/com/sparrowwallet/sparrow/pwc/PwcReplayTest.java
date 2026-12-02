@@ -39,6 +39,8 @@ class PwcReplayTest {
 
         Map<Sha256Hash, BlockTransaction> history =
                 Map.of(txid, new BlockTransaction(txid, 1, null, null, previous));
+        assertEquals(unknown, PwcPromptHandler.replayInputs(psbt, history).getFirst());
+        psbt.getPsbtInputs().getFirst().setWitnessUtxo(previous.getOutputs().getFirst());
         assertEquals(verified, PwcPromptHandler.replayInputs(psbt, history).getFirst());
 
         psbt.getPsbtInputs().getFirst().setWitnessUtxo(null);

@@ -335,7 +335,7 @@ public class AppServices {
 
             if(failEvent.getSource().getException() instanceof TlsServerException tlsServerException && failEvent.getSource().getException().getCause() != null) {
                 connectionService.setRestartOnFailure(false);
-                if(tlsServerException.isCertificatePathFailure()) {
+                if(tlsServerException.isCertificatePinFailure()) {
                     File crtFile = Config.get().getElectrumServerCert();
                     if(crtFile != null && Config.get().getServerType() == ServerType.ELECTRUM_SERVER) {
                         AppServices.showErrorDialog("SSL Handshake Failed", "The configured server certificate at " + crtFile.getAbsolutePath() + " did not match the certificate provided by the server at " + tlsServerException.getServer().getHost() + "." +
@@ -1321,12 +1321,12 @@ public class AppServices {
                     auth47.sendResponse(wallet);
                     EventManager.get().post(new StatusEvent("Successfully authenticated to " + auth47.getCallback().getHost()));
                 } catch(Exception e) {
-                    log.error("Error authenticating auth47 URI", e);
+                    log.error("Error authenticating auth47 URI ({})", e.getClass().getSimpleName());
                     showErrorDialog("Error authenticating", "Failed to authenticate.\n\n" + e.getMessage());
                 }
             }
         } catch(Exception e) {
-            log.error("Not a valid auth47 URI", e);
+            log.error("Not a valid auth47 URI ({})", e.getClass().getSimpleName());
             showErrorDialog("Not a valid auth47 URI", e.getMessage());
         }
     }
@@ -1387,13 +1387,13 @@ public class AppServices {
                     } catch(LnurlAuth.LnurlAuthException e) {
                         showErrorDialog("Error authenticating", "Failed to authenticate.\n\n" + e.getMessage());
                     } catch(Exception e) {
-                        log.error("Failed to authenticate using LNURL-auth", e);
+                        log.error("Failed to authenticate using LNURL-auth ({})", e.getClass().getSimpleName());
                         showErrorDialog("Error authenticating", "Failed to authenticate.\n\n" + e.getMessage());
                     }
                 }
             }
         } catch(Exception e) {
-            log.error("Not a valid LNURL-auth URI", e);
+            log.error("Not a valid LNURL-auth URI ({})", e.getClass().getSimpleName());
             showErrorDialog("Not a valid LNURL-auth URI", e.getMessage());
         }
     }

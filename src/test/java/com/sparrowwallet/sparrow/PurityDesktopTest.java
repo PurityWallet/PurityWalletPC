@@ -2,12 +2,20 @@ package com.sparrowwallet.sparrow;
 
 import com.google.common.eventbus.Subscribe;
 import com.sparrowwallet.drongo.*;
+import com.sparrowwallet.drongo.crypto.ECKey;
+import com.sparrowwallet.drongo.protocol.Script;
+import com.sparrowwallet.drongo.protocol.Sha256Hash;
+import com.sparrowwallet.drongo.protocol.Transaction;
+import com.sparrowwallet.drongo.psbt.PSBT;
 import com.sparrowwallet.drongo.policy.Policy;
 import com.sparrowwallet.drongo.policy.PolicyType;
 import com.sparrowwallet.drongo.protocol.ScriptType;
 import com.sparrowwallet.drongo.wallet.*;
 import com.sparrowwallet.sparrow.control.LegacyReplayGuard;
 import com.sparrowwallet.sparrow.control.LegacyReplayWarning;
+import com.sparrowwallet.sparrow.control.PrivateKeySweepDialog;
+import com.sparrowwallet.sparrow.paynym.PayNym;
+import com.sparrowwallet.sparrow.paynym.PayNymController;
 import com.sparrowwallet.sparrow.control.UtxosTreeTable;
 import com.sparrowwallet.sparrow.net.LegacyUtxoChecker;
 import com.sparrowwallet.sparrow.net.LegacyUtxoChecker.Status;
@@ -16,6 +24,7 @@ import com.sparrowwallet.sparrow.net.ServerType;
 import com.sparrowwallet.sparrow.wallet.*;
 import javafx.concurrent.Service;
 import javafx.concurrent.Task;
+import com.sparrowwallet.sparrow.event.FeeRatesUpdatedEvent;
 import com.sparrowwallet.sparrow.event.SendActionEvent;
 import com.sparrowwallet.sparrow.event.SendPaymentsEvent;
 import com.sparrowwallet.sparrow.io.CaravanMultisig;
@@ -465,14 +474,136 @@ class PurityDesktopTest {
         }
     }
 
+    @Test
+    void directPayNymBindsSigningToTheApprovedInputs() throws Exception {
+        checkDirectPayNym(ButtonType.CANCEL, false);
+        checkDirectPayNym(LegacyReplayGuard.ACCEPT, true);
+        checkDirectPayNym(LegacyReplayGuard.ACCEPT, false);
+    }
+
+    private void checkDirectPayNym(ButtonType answer, boolean changeInputs) throws Exception {
+        GuardFixture guard = new GuardFixture(Map.of());
+        AtomicBoolean reachedSigner = new AtomicBoolean();
+        var previousRates = new FeeRatesUpdatedEvent(AppServices.getTargetBlockFeeRates(), Set.of(), null);
+        try {
+            Utxo expected = onFx(() -> {
+                alerts.clear();
+                Wallet wallet = new Wallet("PayNym replay") {
+                    private int builds;
+
+                    @Override
+                    public WalletTransaction createWalletTransaction(TransactionParameters params) throws InsufficientFundsException {
+                        WalletTransaction result = super.createWalletTransaction(params);
+                        if(++builds == 2 && changeInputs) {
+                            result.getTransaction().addInput(Sha256Hash.of(new byte[]{3}), 0, new Script(new byte[0]));
+                        }
+                        return result;
+                    }
+
+                    @Override
+                    public void sign(PSBT psbt) {
+                        reachedSigner.set(true);
+                        throw new IllegalStateException("Stopped at the test signer");
+                    }
+                };
+                wallet.setPolicyType(PolicyType.SINGLE_HD);
+                wallet.setScriptType(ScriptType.P2WPKH);
+                wallet.getKeystores().add(Keystore.fromSeed(new DeterministicSeed(new java.security.SecureRandom(), 128, ""),
+                        PolicyType.SINGLE_HD, KeyDerivation.parsePath("m/84'/0'/0'")));
+                wallet.setDefaultPolicy(Policy.getPolicy(PolicyType.SINGLE_HD, ScriptType.P2WPKH, wallet.getKeystores(), 1));
+                wallet.setStoredBlockHeight(150);
+                WalletNode node = wallet.getFreshNode(KeyPurpose.RECEIVE);
+                Transaction funding = new Transaction();
+                funding.addInput(Sha256Hash.of(new byte[]{1}), 0, new Script(new byte[0]));
+                funding.addOutput(500_000, node.getOutputScript());
+                BlockTransactionHashIndex coin = new BlockTransactionHashIndex(funding.getTxId(), 10, new Date(), 0L, 0, 500_000);
+                node.getTransactionOutputs().add(coin);
+                wallet.updateTransactions(Map.of(funding.getTxId(), new BlockTransaction(funding.getTxId(), 10, new Date(), 0L, funding)));
+                WalletForm form = new WalletForm(new Storage(Path.of("build/desktop-test-home/paynym-replay").toFile()), wallet);
+                walletWindows.put(owner, List.of(new WalletTabData(TabData.TabType.WALLET, form)));
+                FXMLLoader loader = new FXMLLoader(AppServices.class.getResource("paynym/paynym.fxml"));
+                owner.setScene(new Scene(loader.load()));
+                PayNymController controller = loader.getController();
+                var id = PayNymController.class.getDeclaredField("walletId");
+                id.setAccessible(true);
+                id.set(controller, form.getWalletId());
+                var field = PayNymController.class.getDeclaredField("legacyReplayGuard");
+                field.setAccessible(true);
+                field.set(controller, guard);
+                alertAnswer = answer;
+                Map<Integer, Double> rates = new HashMap<>();
+                AppServices.TARGET_BLOCKS_RANGE.forEach(target -> rates.put(target, 2.0));
+                AppServices.get().feesUpdated(new FeeRatesUpdatedEvent(rates, Set.of()));
+                controller.broadcastNotificationTransaction(new PayNym(wallet.getPaymentCode(), "test", "+test", true, List.of(), List.of()));
+                return Utxo.from(coin, node);
+            });
+            assertTrue(guard.finished.await(10, TimeUnit.SECONDS));
+            assertEquals(List.of(expected), guard.checked);
+            List<String> shown = onFx(() -> List.copyOf(alerts));
+            assertEquals("Legacy-chain replay risk", shown.getFirst());
+            if(changeInputs) assertEquals("Notification inputs changed", shown.getLast());
+            assertEquals(answer == LegacyReplayGuard.ACCEPT && !changeInputs, reachedSigner.get());
+        } finally {
+            onFx(() -> { AppServices.get().feesUpdated(previousRates); return null; });
+        }
+    }
+
+    @Test
+    void sweepChecksTheActualOutputsBeforeReturningASignedTransaction() throws Exception {
+        ECKey key = new ECKey();
+        ScriptType type = ScriptType.P2WPKH;
+        var address = type.getAddress(PolicyType.SINGLE_HD, key);
+        Transaction funding = new Transaction();
+        funding.addInput(Sha256Hash.of(new byte[]{2}), 0, new Script(new byte[0]));
+        var output = funding.addOutput(500_000, address);
+        Utxo coin = new Utxo(funding.getTxId().toString(), 0, output.getValue(), Utils.bytesToHex(output.getScriptBytes()));
+        record Decision(ButtonType answer, boolean closeDuringWarning) {}
+        for(Decision decision : List.of(new Decision(ButtonType.CANCEL, false), new Decision(LegacyReplayGuard.ACCEPT, true),
+                new Decision(LegacyReplayGuard.ACCEPT, false))) {
+            GuardFixture guard = new GuardFixture(Map.of(coin, Status.SHARED));
+            PrivateKeySweepDialog dialog = onFx(() -> {
+                var sweep = new PrivateKeySweepDialog(null);
+                sweep.initOwner(owner);
+                sweep.show();
+                var field = PrivateKeySweepDialog.class.getDeclaredField("legacyReplayGuard");
+                field.setAccessible(true);
+                field.set(sweep, guard);
+                alertAnswer = decision.answer();
+                duringAlert = decision.closeDuringWarning() ? sweep::close : null;
+                var create = PrivateKeySweepDialog.class.getDeclaredMethod("createTransaction", ECKey.class, ScriptType.class, List.class, Payment.class);
+                create.setAccessible(true);
+                create.invoke(sweep, key, type, List.of(output), new Payment(address, null, 0, true));
+                assertNull(sweep.getResult());
+                return sweep;
+            });
+            assertTrue(guard.finished.await(10, TimeUnit.SECONDS));
+            onFx(() -> {
+                assertEquals(List.of(coin), guard.checked);
+                assertEquals("Legacy-chain replay risk", alerts.getLast());
+                if(decision.answer() == ButtonType.CANCEL || decision.closeDuringWarning()) {
+                    assertNull(dialog.getResult());
+                } else {
+                    assertNotNull(dialog.getResult().getInputs().getFirst().getWitness());
+                }
+                if(dialog.isShowing()) {
+                    dialog.close();
+                }
+                duringAlert = null;
+                return null;
+            });
+        }
+    }
+
     private static class GuardFixture extends LegacyReplayGuard {
         private final Map<Utxo, Status> results;
         private final CountDownLatch finished = new CountDownLatch(1);
+        private List<Utxo> checked;
 
         private GuardFixture(Map<Utxo, Status> results) { this.results = results; }
 
         @Override
         protected Service<Map<Utxo, Status>> createService(List<Utxo> inputs) {
+            checked = List.copyOf(inputs);
             var service = new Service<Map<Utxo, Status>>() {
                 @Override protected Task<Map<Utxo, Status>> createTask() {
                     return new Task<>() {

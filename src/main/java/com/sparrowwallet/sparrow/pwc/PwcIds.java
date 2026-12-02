@@ -1,5 +1,6 @@
 package com.sparrowwallet.sparrow.pwc;
 
+import com.sparrowwallet.sparrow.io.OwnerOnlyFiles;
 import com.sparrowwallet.drongo.OutputDescriptor;
 import com.sparrowwallet.drongo.Utils;
 import com.sparrowwallet.drongo.wallet.Wallet;
@@ -30,12 +31,12 @@ public class PwcIds {
     }
 
     public static PwcIds load(File dir) throws IOException {
-        PwcState.createDirectory(dir);
+        OwnerOnlyFiles.createDirectory(dir.toPath());
         Path file = dir.toPath().resolve(SALT_FILE);
         try {
-            PwcState.createFile(file);
+            OwnerOnlyFiles.createFile(file);
         } catch(FileAlreadyExistsException e) {
-            PwcState.restrictFile(file);
+            OwnerOnlyFiles.restrictFile(file);
         }
         byte[] salt = new byte[32];
         try(var channel = FileChannel.open(file, StandardOpenOption.READ, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS)) {

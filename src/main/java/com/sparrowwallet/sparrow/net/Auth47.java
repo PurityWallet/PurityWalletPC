@@ -76,7 +76,7 @@ public class Auth47 {
             throw new Auth47Exception("A software wallet is required to authenticate.");
         }
 
-        send(getJsonResponse(wallet));
+        send(getJsonResponse(wallet), AppServices.getHttpClientService());
     }
 
     private String getJsonResponse(Wallet wallet) {
@@ -88,27 +88,17 @@ public class Auth47 {
         return gson.toJson(response);
     }
 
-    private void send(String json) throws Exception {
-        if(log.isInfoEnabled()) {
-            log.info("Sending auth47 response " + json + " to " + callback);
-        }
-
-        HttpClientService httpClientService = AppServices.getHttpClientService();
+    void send(String json, HttpClientService httpClientService) throws Exception {
+        log.info("Sending Auth47 response to {}", callback.getHost());
         if(httpClientService.getTorProxy() == null && Protocol.isOnionHost(callback.getHost())) {
             throw new Auth47Exception("A Tor proxy must be configured to authenticate this resource.");
         }
 
         try {
-            String response = httpClientService.postString(callback.toString(), null, "application/json", json);
-            if(log.isDebugEnabled()) {
-                log.debug("Received " + response);
-            }
+            httpClientService.postString(callback.toString(), null, "application/json", json);
+            log.debug("Auth47 callback completed");
         } catch(HttpResponseException e) {
-            if(e.getStatusCode() == 404) {
-                throw new Auth47Exception("Could not authenticate. Callback URL of " + callback + " returned a 404 response.");
-            }
-
-            throw new Auth47Exception("Could not authenticate. Server returned " + e.getResponseBody());
+            throw new Auth47Exception("Authentication service returned HTTP " + e.getStatusCode());
         }
     }
 

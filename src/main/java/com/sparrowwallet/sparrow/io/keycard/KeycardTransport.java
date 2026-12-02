@@ -68,7 +68,8 @@ public class KeycardTransport implements CardChannel {
         return false;
     }
 
-    void disconnect() throws CardException {
+    @Override
+    public void disconnect() throws CardException {
         connection.disconnect(true);
     }
 }

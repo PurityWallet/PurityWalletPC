@@ -31,7 +31,7 @@ public class TcpOverTlsTransport extends TcpTransport {
         super(server);
 
         TrustManager[] trustManagers;
-        if(Storage.getCaCertificateFile(server.getHost()) != null) {
+        if(PublicElectrumServer.isPublicServer(server) || Storage.getCaCertificateFile(server.getHost()) != null) {
             trustManagers = getCaTrustManagers();
             this.usingCaTrust = true;
         } else {
@@ -182,7 +182,7 @@ public class TcpOverTlsTransport extends TcpTransport {
     }
 
     protected boolean shouldSaveCertificate() {
-        return Storage.getCertificateFile(server.getHost()) == null && Storage.getCaCertificateFile(server.getHost()) == null;
+        return !usingCaTrust && Storage.getCertificateFile(server.getHost()) == null && Storage.getCaCertificateFile(server.getHost()) == null;
     }
 
     private static TrustManager[] getCaTrustManagers() throws NoSuchAlgorithmException, KeyStoreException {

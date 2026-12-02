@@ -105,13 +105,11 @@ public class LnurlAuth {
     }
 
     public void sendResponse(Wallet wallet) throws Exception {
-        URL callback = getReturnURL(wallet);
+        send(getReturnURL(wallet), AppServices.getHttpClientService());
+    }
 
-        if(log.isInfoEnabled()) {
-            log.info("Sending LNURL-auth response to " + callback);
-        }
-
-        HttpClientService httpClientService = AppServices.getHttpClientService();
+    static void send(URL callback, HttpClientService httpClientService) throws Exception {
+        log.info("Sending LNURL-auth response to {}", callback.getHost());
         if(httpClientService.getTorProxy() == null && Protocol.isOnionHost(callback.getHost())) {
             throw new LnurlAuthException("A Tor proxy must be configured to authenticate this resource.");
         }
@@ -121,10 +119,6 @@ public class LnurlAuth {
             result = httpClientService.requestJson(callback.toString(), Map.class, null);
         } catch(HttpResponseException e) {
             throw new LnurlAuthException("Service returned HTTP " + e.getStatusCode() + ": " + e.getResponseBody());
-        }
-
-        if(log.isDebugEnabled()) {
-            log.debug("Received from " + callback + ": " + result);
         }
 
         Object status = result.get("status");

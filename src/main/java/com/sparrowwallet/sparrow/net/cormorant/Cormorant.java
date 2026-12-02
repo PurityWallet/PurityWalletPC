@@ -6,6 +6,7 @@ import com.sparrowwallet.drongo.policy.PolicyType;
 import com.sparrowwallet.drongo.wallet.Wallet;
 import com.sparrowwallet.sparrow.AppServices;
 import com.sparrowwallet.sparrow.io.Server;
+import com.sparrowwallet.sparrow.net.TcpTransport;
 import com.sparrowwallet.sparrow.net.Protocol;
 import com.sparrowwallet.sparrow.net.ServerException;
 import com.sparrowwallet.sparrow.net.cormorant.bitcoind.BitcoindClient;
@@ -70,6 +71,10 @@ public class Cormorant {
 
         running = true;
         return new Server(Protocol.TCP.toUrlString(com.sparrowwallet.sparrow.net.ElectrumServer.CORE_ELECTRUM_HOST, electrumServer.getPort()));
+    }
+
+    public TcpTransport createTransport() {
+        return electrumServer.createTransport();
     }
 
     public boolean checkWalletImport(Wallet wallet) {

@@ -33,8 +33,8 @@ public class TlsServerException extends ServerException {
         return server;
     }
 
-    public boolean isCertificatePathFailure() {
-        return isCertificatePathFailure(getCause());
+    public boolean isCertificatePinFailure() {
+        return Config.get().getServerType() != ServerType.PUBLIC_ELECTRUM_SERVER && isCertificatePathFailure(getCause());
     }
 
     private static boolean isCertificatePathFailure(Throwable cause) {
@@ -45,6 +45,9 @@ public class TlsServerException extends ServerException {
     private static String getMessage(Throwable cause, HostAndPort server) {
         if(cause != null) {
             if(isCertificatePathFailure(cause)) {
+                if(Config.get().getServerType() == ServerType.PUBLIC_ELECTRUM_SERVER) {
+                    return "Public Electrum server certificate failed CA validation for " + server.getHost();
+                }
                 File configCrtFile = Config.get().getElectrumServerCert();
                 File savedCrtFile = Storage.getCertificateFile(server.getHost());
                 if(configCrtFile != null) {
