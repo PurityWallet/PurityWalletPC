@@ -37,3 +37,4 @@ The released base task numbers 001–004 are retained; the mobile donation and i
 - [TASK-028: Bring in upstream Sparrow batch 6 (other fixes and accessibility)](TASK-028.md)
 - [TASK-029: Open the PurityWallet log from Help > Show Log File](TASK-029.md)
 - [TASK-030: Write the log to the configured home when -l and -d are combined](TASK-030.md)
+- [TASK-031: Run the checkpoint gate before packaging](TASK-031.md)

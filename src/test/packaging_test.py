@@ -49,7 +49,7 @@ class PackagingTest(unittest.TestCase):
     def test_builds_pin_the_exact_temurin_release(self):
         for path, java_steps in (
             (".github/workflows/ci.yaml", 3),
-            (".github/workflows/package.yaml", 1),
+            (".github/workflows/package.yaml", 2),
             (".github/actions/update-gradle-verification/action.yaml", 1),
         ):
             with self.subTest(path=path):
@@ -115,6 +115,15 @@ class PackagingTest(unittest.TestCase):
         self.assertIn("puritywallet-${RELEASE_VERSION}-macos-arm64.dmg", workflow)
         self.assertIn('test "$(lipo -archs "$app/Contents/MacOS/puritywallet")" = arm64', workflow)
         self.assertIn("codesign --verify --deep --strict", workflow)
+
+    def test_package_workflow_verifies_checkpoints_before_building(self):
+        """REQ-020: no package is built until the live checkpoint gate passes."""
+        workflow = (ROOT / ".github/workflows/package.yaml").read_text()
+        self.assertRegex(workflow, r"(?m)^  verify-checkpoint:\n    runs-on: ubuntu-22.04$")
+        self.assertRegex(workflow, r"(?m)^  build:\n    needs: verify-checkpoint$")
+        self.assertEqual(1, workflow.count("run: ./gradlew :verifyCheckpoint"))
+        self.assertEqual(2, workflow.count("submodules: recursive"))
+        self.assertNotIn("verifyCheckpoint", (ROOT / ".github/workflows/ci.yaml").read_text())
 
     def test_every_dependency_workflow_can_download_the_pwc_sdk(self):
         for name in ["package.yaml", "dependency-verification.yaml"]:

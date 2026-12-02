@@ -10,7 +10,27 @@ env:
   JDK_JAVAC_OPTIONS: '-Xlint:-module'
 
 jobs:
+  verify-checkpoint:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          submodules: recursive
+      - name: Clear Java tool-cache for reproducibility
+        shell: bash
+        run: rm -rf "$RUNNER_TOOL_CACHE"/Java_*
+      - name: Set up JDK 25.0.5.1+2
+        uses: actions/setup-java@0f481fcb613427c0f801b606911222b5b6f3083a # v5.5.0
+        with:
+          distribution: 'temurin'
+          java-version: '25.0.5+100000002.0.LTS' # Adoptium SemVer for 25.0.5.1+2
+      - name: Verify checkpoints against the Purity Electrum servers
+        run: ./gradlew :verifyCheckpoint
+        env:
+          PWC_PACKAGES_USER: ${{ github.actor }}
+          PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}
   build:
+    needs: verify-checkpoint
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:

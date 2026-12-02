@@ -180,3 +180,12 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 | Messages | Error messages that refer to the log name `puritywallet.log` |
 | Home with log level | With `-d`, the log is written to the configured home also when `-l` is given: the home is set before the log level starts logging |
 | Acceptance | A packaging check ties the menu's file name to the `FILE` appender's file name; a regression test launches with `-l` and `-d` and finds the log in the configured home only |
+
+## REQ-020: Checkpoint gate before packaging — adopted
+
+| Item | Specification |
+|---|---|
+| Workflow | `.github/workflows/package.yaml` (manual dispatch) |
+| Gate | Job `verify-checkpoint` on `ubuntu-22.04`: pinned Temurin, `./gradlew :verifyCheckpoint`, PWC packages credentials on that step only |
+| Packaging | The `build` matrix job `needs: verify-checkpoint`; no package is built when the gate fails |
+| PR CI | Unchanged; `ci.yaml` keeps its three jobs and does not contact the live Electrum servers |

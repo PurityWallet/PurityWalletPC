@@ -108,3 +108,9 @@ Compare this fork with upstream Sparrow Wallet (`sparrowwallet/sparrow` master a
 Help > Show Log File opens `puritywallet.log`, the file that the logback `FILE` appender writes, in the PurityWallet state directory. Messages that refer the user to the log name `puritywallet.log`, not `sparrow.log`. The file name stays `puritywallet.log` when the log rolls to `puritywallet.1.log`.
 - The log is written to the configured home whatever the order of `-d` and `-l` on the command line, and whether or not `-l` is given.
 - Acceptance: a packaging check fails while the menu or a message names any other file, and passes once they name the `FILE` appender's file. A regression test starts the application with `-l` and `-d` and finds the log in the configured home only.
+
+## REQ-020: Checkpoint gate before packaging — adopted
+Run `./gradlew :verifyCheckpoint` in the manual Package workflow before any package is built.
+- The check runs once, in its own `verify-checkpoint` job on `ubuntu-22.04`, with the pinned Temurin release. The PWC packages credentials are passed to its Gradle step only.
+- Every packaging job waits for it, so the workflow builds no package when the compiled in checkpoints or the live mainnet and signet header checks fail.
+- PR CI (`ci.yaml`) is unchanged. The check depends on the live Electrum servers and the chain tip, which a pull request does not change.

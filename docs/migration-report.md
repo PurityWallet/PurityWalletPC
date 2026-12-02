@@ -331,8 +331,8 @@ Built with Temurin 25.0.2+10 and Gradle 9.1.0 on the batch 2 pins. See [TASK-027
 - Migration V11 was checked with wallet files with and without a password:
   - Files migrated to V11 by this build open in the batch 2 build (Flyway 9.22.3, as in release 1.2.0) and in the batch 3 build (Flyway 13.12.1 without V11). Both builds show the saved change and log only that the schema is newer than their migrations.
   - Files created by this build open in both older builds.
-- `:verifyCheckpoint` could not run here. The session's egress proxy does not carry raw TLS to the Electrum ports 50002 and 60002 and resets the handshake, so it must be run on a machine with direct access before release.
-- Not run here: the Windows MSI and macOS DMG builds (PR CI), and `:verifyCheckpoint`.
+- `:verifyCheckpoint` could not run in this session. Its egress proxy does not carry raw TLS to the Electrum ports 50002 and 60002 and resets the handshake. It passed on 2026-12-02 on the maintainer's machine, which has direct access, after batch 6 was merged.
+- Not run here: the Windows MSI and macOS DMG builds (PR CI).
 
 ### Batch 6 results — 2026-11-30
 Built with Temurin 25.0.2+10 and Gradle 9.1.0 on the batch 2 pins. See [TASK-028](tasks/TASK-028.md).
@@ -362,7 +362,7 @@ Built with Temurin 25.0.2+10 and Gradle 9.1.0 on the batch 2 pins. See [TASK-028
   - 591 regression tests, with the same 7 skips as before;
   - 20 desktop tests.
 - The 23 packaging tests also passed. The Linux app image carries `libzbar.so` from jzbar 0.5.0.
-- Not run here: QR scanning through jzbar 0.5.0, the Windows MSI and macOS DMG builds (PR CI), and `:verifyCheckpoint` (see batch 5).
+- Not run here: QR scanning through jzbar 0.5.0, the Windows MSI and macOS DMG builds (PR CI), and `:verifyCheckpoint`, which passed on the maintainer's machine on 2026-12-02 (see batch 5).
 
 ### Upstream commits
 Each subject is upstream's. "Cherry-pick" shows the result of the in-order simulation described above.
