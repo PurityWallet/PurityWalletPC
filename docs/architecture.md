@@ -28,6 +28,8 @@ The `macos-dmg` job runs independently of the Windows job on a native `macos-15`
 
 All GitHub packaging workflows, including the manual Package workflow, use credential-free ad hoc macOS signatures. Signing private keys, passwords and notarization credentials remain on the local signing machine and must not enter GitHub repositories, Secrets, logs or artifacts.
 
+The manual Package workflow first runs `:verifyCheckpoint` in a `verify-checkpoint` job, which the `build` matrix job needs (REQ-019). That job checks the compiled in checkpoints and syncs mainnet and Purity signet headers from the live Purity Electrum servers. A failure stops the workflow before any package is built. PR CI does not run it, because its result depends on those servers and the chain tip rather than on the change.
+
 ## Legacy-chain replay checks (REQ-011)
 Mainnet and Purity signet share the application-owned legacy checks, UTXO status column/recheck button, Send input preview and signing/broadcast guard. Checks query transaction outputs and spent flags asynchronously through the configured HTTP proxy: mainnet uses `https://mempool.space/api`, while signet uses `https://mempool.space/signet/api`. A shared endpoint selector controls network eligibility, and each task captures its endpoint before background execution. Regtest and unsupported testnets make no requests. Results are transient and keyed by exact outpoints, values and scripts. UTXOs expose per-row state; Send checks the inputs of the constructed transaction, and the signing/broadcast guard runs a fresh check. Unknown results never imply replay protection. Cancelled requests and stale transaction snapshots cannot authorize an action. No wallet serialization or dependency source changes are needed.
 

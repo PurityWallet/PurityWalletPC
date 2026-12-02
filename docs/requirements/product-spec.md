@@ -170,3 +170,12 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 | Batch 5 | Upstream reorg, proof, response size, batching, gap limit and silent payment scan fixes; Purity checkpoints kept; log `puritywallet.log` capped at 10 MB with one backup; wallet migration V11 still opens in earlier releases |
 | Batch 6 | Upstream screen reader and keyboard access in upstream order; remaining send, transaction, device, terminal and Bitcoin Core fixes; jzbar 0.5.0; `1 234,56` unit format; dependencies from Maven Central instead of `code.sparrowwallet.com`; titles say PurityWallet; Bitcoin Purity Core keeps one wallet transaction request at a time |
 | Acceptance | Strict dependency verification; regression, desktop and packaging tests pass |
+
+## REQ-019: Checkpoint gate before packaging — adopted
+
+| Item | Specification |
+|---|---|
+| Workflow | `.github/workflows/package.yaml` (manual dispatch) |
+| Gate | Job `verify-checkpoint` on `ubuntu-22.04`: pinned Temurin, `./gradlew :verifyCheckpoint`, PWC packages credentials on that step only |
+| Packaging | The `build` matrix job `needs: verify-checkpoint`; no package is built when the gate fails |
+| PR CI | Unchanged; `ci.yaml` keeps its three jobs and does not contact the live Electrum servers |
