@@ -4,10 +4,10 @@ REQ-019.
 
 ## Scope
 
-- [ ] Add a packaging check that the Package workflow runs `:verifyCheckpoint` in a `verify-checkpoint` job that the `build` job needs.
-- [ ] Add the `verify-checkpoint` job to `.github/workflows/package.yaml` with the pinned Temurin release and the PWC packages credentials on its Gradle step only.
-- [ ] Leave `ci.yaml` unchanged.
+- [x] Add a packaging check that the Package workflow runs `:verifyCheckpoint` in a `verify-checkpoint` job that the `build` job needs.
+- [x] Add the `verify-checkpoint` job to `.github/workflows/package.yaml` with the pinned Temurin release and the PWC packages credentials on its Gradle step only.
+- [x] Leave `ci.yaml` unchanged.
 
 ## Validation
 
-Pending.
+The packaging check failed before `0cdae82` and passes now; `python3 src/test/packaging_test.py` runs 25 tests. The workflow itself runs only on manual dispatch, so the gate is first exercised by the next Package run.
