@@ -203,6 +203,24 @@ class PackagingTest(unittest.TestCase):
         self.assertEqual(("1", "1"), (appender.findtext("rollingPolicy/minIndex"), appender.findtext("rollingPolicy/maxIndex")))
         self.assertEqual("10MB", appender.findtext("triggeringPolicy/maxFileSize"))
 
+    def test_show_log_file_opens_the_file_logback_writes(self):
+        """REQ-019: Help > Show Log File opens the FILE appender's log in the state directory logback writes to."""
+        import xml.etree.ElementTree as ET
+        config = ET.parse(ROOT / "src/main/resources/logback.xml").getroot()
+        app_dir = next(d for d in config.iter("define") if d.get("name") == "appDir")
+        self.assertEqual("com.sparrowwallet.drongo.PropertyDefiner", app_dir.get("class"))
+        wallet = (ROOT / "src/main/java/com/sparrowwallet/sparrow/SparrowWallet.java").read_text()
+        self.assertIn("STORAGE_NAME = APP_NAME;", wallet)
+        app_name = re.search(r'APP_NAME = "([^"]+)";', wallet).group(1)
+        # ApplicationDir lowercases the name for every state directory, so both resolve to the same folder
+        self.assertEqual(app_name.lower(), app_dir.findtext("application").lower())
+        appender = next(a for a in config.iter("appender") if a.get("name") == "FILE")
+        log_name = appender.findtext("file").removeprefix("${appDir}/")
+        controller = (ROOT / "src/main/java/com/sparrowwallet/sparrow/AppController.java").read_text()
+        expected = f'new File(Storage.getStateHome(), "{log_name}")'
+        self.assertTrue(expected in controller, "AppController.showLogFile must use " + expected)
+        self.assertFalse("sparrow.log" in controller, "AppController must not name sparrow.log")
+
     def test_license_and_release_notices(self):
         self.assertIn("Apache License", (ROOT / "LICENSE").read_text())
         self.assertIn("Sparrow", (ROOT / "NOTICE").read_text())
