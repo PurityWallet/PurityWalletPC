@@ -55,7 +55,7 @@ class PwcPermissionDialog extends PwcPromptDialog {
         super("Allow Access", "An application asks for access to your wallet", isWithdrawn);
         this.request = request;
         this.network = network;
-        addRequester(request.requester().claimedName(), request.requester().peer());
+        addRequester(request.requester());
         addNetwork(network);
         if(request.network() != null && !request.network().equals(network)) {
             note("The application asks for " + request.network() + ", but this wallet runs on " + network + ". You can only reject this request.").setStyle("-fx-font-weight: bold");

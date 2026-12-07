@@ -88,15 +88,16 @@ Switching to signet must restart successfully rather than exit at the network re
 
 Use 1.1.1 consistently in application, archives and native bundle/installer metadata to distinguish the signet comparison build. Preserve behavior, dependencies and signing policy. Compare normal Chrome download behavior using the recorded DMG checksum. A changed hash does not establish Google review approval or a cleared verdict.
 
-## REQ-014: PWC LOCAL provider — adopted
+## REQ-014: PWC provider — adopted
 
-PurityWallet desktop is a PWC LOCAL Provider (Core v0.2.1 over LOCAL v0.1.0) built on the PWC Java Provider SDK 0.2.1 (REQ-017). Applications on the same computer connect through a Unix socket (macOS, Linux) or named pipe (Windows), pair, request permissions, read balances, UTXOs, addresses and transactions, create PSBTs, and request PSBT and message signatures. Every decision is taken by the user in the wallet.
+PurityWallet desktop serves PWC Core v0.2.1 over LOCAL v0.1.0 and REMOTE v0.1.0 with the PWC Java Provider SDK 0.3.0. Local applications connect through a Unix socket (macOS, Linux) or named pipe (Windows). Both transports support pairing, permissions, wallet reads, PSBT creation, and requests for PSBT and message signatures. The user approves pairing, permissions and signatures in the wallet.
 
 | Item | Specification |
 |---|---|
 | Switch | Settings → PWC; enabled by default; desktop mode only |
 | Provider id | `puritywallet` (mainnet), `puritywallet-signet`, `puritywallet-regtest` |
 | Endpoint | The SDK default endpoint directory (`$XDG_RUNTIME_DIR/pwc`, `~/.pwc/run`, `~/Library/Application Support/PWC/run`) or the per-user named pipe |
+| Remote pairing | The user opens **Pair Remote App** in Settings → PWC and supplies the app's pairing link and the wallet's relay URLs. The remote app shows the six-digit code after the user approves in PurityWallet. The user compares it with the wallet's code before confirming on the other device. |
 | Wallets | Open wallets only; one PWC wallet per wallet file; the master wallet and each non-nested child wallet are accounts |
 | Ids | HMAC-SHA256 of the account output descriptor (wallet: of the master descriptor) under a random salt stored in `<data dir>/pwc/id-salt`; first 16 bytes in lower-case hex |
 | States | Ready; syncing while history loads; locked behind Lock Wallet. Unopened wallets are not listed |
@@ -119,7 +120,7 @@ Prompts follow PWC-UX-001: pairing shows the peer process and the six-digit code
 | `windows-installer` | `windows-2022` | Regression tests, MSI build, silent installation, installed version and PWC native library |
 | `macos-dmg` | `macos-15` | Regression tests, Apple Silicon app and DMG, mounted-image checks, ad hoc signature and PWC native library |
 
-Triggers, permissions, the `PWC_PACKAGES_TOKEN` step-level secret and artifact names are unchanged. No step reads a GitHub workflow token, so the jobs run on self-hosted Buildkite agents, which receive none; `actions/setup-java` is given an empty `token` because its default reads `github.token`. CI no longer builds an Intel DMG; the manual Package workflow still can.
+The workflows build the pinned PWC SDK submodule with Rust 1.97.0. CI jobs can run on self-hosted Buildkite agents without a workflow token. The `actions/setup-java` steps use an empty `token` input. Apple Silicon DMGs are built in CI, and the manual Package workflow also builds Intel DMGs.
 
 ## REQ-016: Test coverage reports in CI — adopted
 
@@ -135,11 +136,11 @@ Coverage never fails a build and is not uploaded to an external service.
 
 ## REQ-017: PWC backend never waits — adopted
 
-PWC Java Provider SDK 0.2.1 calls the wallet backend without its state lock, so a slow backend method delays every other Core request of every paired application. The wallet backend therefore never waits for the user or the JavaFX thread, and every method has a bounded duration.
+The PWC Java Provider SDK calls the wallet backend serially and releases its state lock for each call. A slow backend method delays other Core requests. The wallet backend methods run within bounded time independently of the JavaFX thread and user prompts.
 
 | Item | Specification |
 |---|---|
-| SDK | `org.bitcoinpurity.pwc:pwc-provider-java:0.2.1`; `local.hello` reports the REQ-014 provider id |
+| SDK | `org.bitcoinpurity.pwc:pwc-provider-java:0.3.0` from the pinned `pwc-spec` submodule. `local.hello` reports the REQ-014 provider id. |
 | Wallet data | Read from an immutable view of the open wallets and the connection, republished by the JavaFX thread after wallet and connection events; no backend method touches JavaFX objects or live wallet models |
 | New addresses | Chosen from the view, never handed out twice in a session; the label and gap limit are applied to the wallet on the JavaFX thread without waiting |
 | User interaction | Only in the prompt flow, after the user approves and before the prompt is answered: replay acknowledgement, password, device confirmation |
@@ -149,7 +150,7 @@ PWC Java Provider SDK 0.2.1 calls the wallet backend without its state lock, so 
 | Uncleared broadcast | On mainnet and Purity signet, `POLICY_VIOLATION` without a dialog or network request; the user can broadcast from the wallet UI under REQ-011. Regtest needs no clearance |
 | Broadcast limit | 30 seconds; timeout or unreachable server `NETWORK_UNAVAILABLE`; server refusal `TRANSACTION_REJECTED`; the txid is returned in display order |
 | Errors | Backend methods return valid results or throw `PwcException`; unexpected failures become `INTERNAL_ERROR` (or an empty answer for methods without errors) and are logged |
-| Host calls | Pairings, grants, revocation, unpairing and state saving stay on the JavaFX thread |
+| Host calls | The remote pairing call runs on a background thread while the user answers on the JavaFX thread. The settings page lists clients and grants and handles revocation and unpairing on the JavaFX thread. |
 
 Acceptance: regression tests first, then an end-to-end regtest run with test wallets and the pwc-spec Python client (`pwc-client-ffi`, `try_spend.py` flow): a self-transfer reaches the mempool, and a second application's `account.getBalance` is answered within 2 seconds while the first application's signing prompt is open.
 

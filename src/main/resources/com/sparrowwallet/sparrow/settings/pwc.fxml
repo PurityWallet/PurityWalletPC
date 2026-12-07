@@ -22,12 +22,17 @@
 
     <Form GridPane.columnIndex="0" GridPane.rowIndex="0">
         <Fieldset inputGrow="SOMETIMES" text="Purity Wallet Connect" styleClass="wideLabelFieldSet">
-            <Field text="Allow local apps:">
+            <Field text="Enable PWC:">
                 <UnlabeledToggleSwitch fx:id="enabled" />
-                <HelpLabel helpText="Lets applications on this computer pair with PurityWallet. Applications must pair and request access again each time Purity Wallet Connect starts."/>
+                <HelpLabel helpText="Lets applications pair with PurityWallet. Applications must pair and request access again each time Purity Wallet Connect starts."/>
             </Field>
             <Field text="Status:">
                 <Label fx:id="status" wrapText="true" />
+            </Field>
+            <Field text="Remote applications:">
+                <Button fx:id="pairRemote" text="Pair Remote App" onAction="#pairRemote" />
+                <HelpLabel helpText="Pair using a link from the remote app. PWC connects directly to the relays you enter."/>
+                <Label fx:id="remoteStatus" wrapText="true" />
             </Field>
         </Fieldset>
         <Fieldset inputGrow="ALWAYS" text="Paired applications">

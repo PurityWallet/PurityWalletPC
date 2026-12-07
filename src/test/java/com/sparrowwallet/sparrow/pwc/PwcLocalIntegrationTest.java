@@ -53,6 +53,7 @@ class PwcLocalIntegrationTest {
                     psbt.reject();
                 }
                 case MessageSignPrompt message -> message.reject();
+                case RemotePairingPrompt remote -> remote.reject();
             }
         };
         String providerId = "pwc-it-" + UUID.randomUUID().toString().substring(0, 8);

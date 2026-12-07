@@ -16,7 +16,7 @@ The application reports version `1.2.0`, including in its local Electrum adapter
 
 The launcher uses the Eclipse Temurin `25.0.5.1+2` runtime bundled with the distribution.
 
-Automatic PR CI does not change runtime APIs, wallet formats or dependency revisions. Its GitHub token has contents:read permission only. Workflows that resolve dependencies also pass the read-only repository secret `PWC_PACKAGES_TOKEN` (with the actor as user name) to Gradle, at step level, to download the PWC SDK from GitHub Packages; it is not a signing or notarization credential. Pull requests from forks do not receive it and cannot resolve the SDK. Test reports, JaCoCo coverage reports of the `:test` suite and unsigned Windows installers with SHA-256 files are CI artifacts, not published releases; coverage data is not sent to any external service. The live network checkpoint task remains a separate, explicitly invoked acceptance check.
+Automatic PR CI uses contents:read permission. Gradle builds the PWC SDK from its public, pinned Git submodule. CI uploads test reports, JaCoCo reports of the `:test` suite, and unsigned Windows installers with SHA-256 files as build artifacts. Package workflow runs the live network checkpoint acceptance check before packaging.
 
 macOS CI adds a `PurityWallet-<version>-macos-arm64` artifact containing a DMG and a SHA-256 file. The app is ad hoc signed without notarization. The workflow has contents:read permission and no Apple secrets; runtime interfaces remain unchanged.
 
@@ -25,8 +25,8 @@ All GitHub packaging workflows must operate without signing private keys, certif
 ## Legacy-chain checks (REQ-011)
 Mainnet uses read-only `GET https://mempool.space/api/tx/{txid}` and `/tx/{txid}/outspends`; Purity signet uses the corresponding paths under `https://mempool.space/signet/api`. The service captures the network-specific base URL when creating its task, with no cross-network fallback. The transaction must identify the requested txid; each checked vout must supply an integer value, hexadecimal scriptpubkey and boolean spent state. Only transaction HTTP 404 means absent; timeouts, other HTTP failures, missing metadata and malformed bodies mean unknown. Requests use the configured proxy, a 10-second request timeout, at most four concurrent transaction groups and no persistent response cache. Only txids are sent; no addresses, keys, PSBTs or signed transactions are submitted. Offline mode, regtest and unsupported testnets make no legacy requests. This service provides advisory replay information and does not replace Purity verification.
 
-## PWC LOCAL provider (REQ-014)
-- Protocol: PWC Core v0.2.1 over LOCAL v0.1.0 (`pwc-local/1`), implemented by `org.bitcoinpurity.pwc:pwc-provider-java:0.2.1` from `https://maven.pkg.github.com/BitcoinPurity/pwc-spec`. Capabilities, limits, method semantics and error codes are those of the SDK's API contract.
+## PWC provider (REQ-014)
+- PWC Core v0.2.1 runs over LOCAL v0.1.0 (`pwc-local/1`) and REMOTE v0.1.0. The SDK's API contract defines capabilities, limits, method semantics and error codes. Gradle builds `org.bitcoinpurity.pwc:pwc-provider-java:0.3.0` from the pinned `pwc-spec` submodule.
 - Provider id and endpoint: `puritywallet`, `puritywallet-signet` or `puritywallet-regtest`, giving `<endpoint directory>/<id>.sock` on macOS and Linux and `\\.\pipe\pwc-<sid>-<id>` on Windows.
 - Account methods:
 
@@ -44,7 +44,8 @@ Multisignature, nested SegWit, Taproot and silent-payment accounts are not liste
 - `local.hello` reports the provider id of the endpoint (`puritywallet`, `puritywallet-signet` or `puritywallet-regtest`). `transaction.broadcast` submits the transaction through the configured node and returns the txid in display order.
 - Fee estimates convert the connected node's sat/vB targets to sat/kvB, using the rate of the largest target not above the requested one; no third-party fee source is used.
 - PSBTs created for `psbt.create` are version 0, the only version the SDK signs. On mainnet and Purity signet, signing requires explicit replay-risk acknowledgement if input metadata cannot be verified against the previous transaction.
-- Pairing credentials and grants are valid only for the current run of PWC. After a wallet restart or after PWC is turned off and on, clients must call `local.pair` and request grants again.
+- The remote application provides a version 1 `pwc-remote:` pairing link. The wallet starts REMOTE with the user-supplied relay URLs, displays the SDK's six-digit authentication code, and delivers the pairing after wallet approval. The remote application displays the same code for the user's confirmation. Relay connections are direct.
+- Pairing credentials and grants are valid for the current run of PWC. After a wallet restart or after PWC is turned off and on, clients pair and request grants again.
 - No PWC endpoint is opened on Intel Macs, in terminal mode, or while the switch is off.
 
 ## Upstream Sparrow sync (REQ-018)

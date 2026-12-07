@@ -1,6 +1,7 @@
 package com.sparrowwallet.sparrow.pwc;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sparrowwallet.sparrow.event.WalletHistoryFailedEvent;
 import com.sparrowwallet.sparrow.event.WalletHistoryFinishedEvent;
 import com.sparrowwallet.sparrow.event.WalletHistoryStartedEvent;
@@ -56,7 +57,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfSystemProperty(named = "purity.ui.tests", matches = "true")
 class PwcDesktopTest {
     private static final PeerInfo PEER = new PeerInfo(42, Path.of("/usr/bin/trader"));
-    private static final Requester REQUESTER = new Requester("cl-1", "Trader", PEER);
+    private static final Requester REQUESTER = new Requester("cl-1", "Trader", PEER, null);
     private static Stage owner;
 
     @TempDir
@@ -296,15 +297,16 @@ class PwcDesktopTest {
         assertEquals(Boolean.FALSE, result);
     }
 
-    /** Polls for a shown PWC prompt and fires one of its buttons. */
+    /** Polls for a shown PWC dialog and fires one of its buttons. */
     private static void answerWhenShown(ButtonType button, Consumer<DialogPane> check) throws Exception {
         for(int i = 0; i < 200; i++) {
             boolean answered = onFx(() -> {
                 for(Window window : List.copyOf(Window.getWindows())) {
-                    if(window.isShowing() && window.getScene() != null && window.getScene().getRoot() instanceof DialogPane pane && pane.lookupButton(PwcPromptDialog.APPROVE) != null) {
+                    if(window.isShowing() && window.getScene() != null && window.getScene().getRoot() instanceof DialogPane pane
+                            && pane.lookupButton(button) instanceof Button selected) {
                         check.accept(pane);
                         checkBoxes(pane).stream().filter(box -> box.getStyle().contains("-fx-accent")).forEach(box -> box.setSelected(true));
-                        ((Button)pane.lookupButton(button)).fire();
+                        selected.fire();
                         return true;
                     }
                 }
@@ -315,7 +317,67 @@ class PwcDesktopTest {
             }
             Thread.sleep(100);
         }
-        fail("No PWC prompt was shown");
+        fail("No PWC dialog was shown for " + button.getText());
+    }
+
+    @Test
+    @EnabledIf("com.sparrowwallet.sparrow.pwc.PwcPlatform#hasNativeLibrary")
+    void settingsPairsARemoteApplicationThroughALoopbackRelay() throws Exception {
+        Path endpoints = PwcPlatform.isWindows() ? null : dir.toPath().resolve("run");
+        PwcService service = new PwcService(new FakeHost(), new File(dir, "pwc"), endpoints,
+                "pwc-remote-" + UUID.randomUUID().toString().substring(0, 8), PwcPromptHandler::new);
+        var field = AppServices.class.getDeclaredField("pwcService");
+        field.setAccessible(true);
+        field.set(AppServices.get(), service);
+        Process peer = null;
+        ExecutorService reader = Executors.newSingleThreadExecutor();
+        try {
+            service.start();
+            assertEquals(PwcService.Status.RUNNING, service.getStatus(), service.getMessage());
+            peer = new ProcessBuilder(System.getProperty("pwc.remotePeer"))
+                    .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+            ObjectMapper json = new ObjectMapper();
+            try(var output = peer.inputReader()) {
+                JsonNode invitation = reader.submit(() -> json.readTree(output.readLine())).get(15, TimeUnit.SECONDS);
+                String link = invitation.get("uri").asText();
+                String relay = invitation.get("relay").asText();
+                Label status = onFx(() -> {
+                    FXMLLoader loader = new FXMLLoader(AppServices.class.getResource("settings/pwc.fxml"));
+                    Parent root = loader.load();
+                    ((PwcSettingsController)loader.getController()).initializeView(Config.get());
+                    owner.setScene(new Scene(root, 760, 620));
+                    Button pair = (Button)root.lookup("#pairRemote");
+                    assertFalse(pair.isDisabled());
+                    Platform.runLater(pair::fire);
+                    return (Label)root.lookup("#remoteStatus");
+                });
+                answerWhenShown(ButtonType.NEXT, pane -> {
+                    ((TextField)pane.lookup(".text-field")).setText(link);
+                    ((TextArea)pane.lookup(".text-area")).setText(relay);
+                });
+                answerWhenShown(PwcPromptDialog.APPROVE, pane -> {
+                    String text = allText(pane);
+                    assertTrue(text.contains("Remote test client") && text.contains("not verified"), text);
+                    assertTrue(text.contains(relay), text);
+                });
+                assertTrue(peer.waitFor(20, TimeUnit.SECONDS), "the remote client completed its requests and unpaired");
+                assertEquals(0, peer.exitValue());
+                String sas = json.readTree(output.readLine()).get("sas").asText();
+                assertTrue(json.readTree(output.readLine()).get("session").get("client_id").asText().startsWith("cl-"));
+                assertTrue(json.readTree(output.readLine()).get("done").asBoolean());
+                assertTrue(onFx(status::getText).contains(PwcPairingDialog.formatCode(sas)));
+                assertEquals(List.of(relay), service.getRemoteRelays());
+                assertTrue(service.grants().isEmpty());
+            }
+        } finally {
+            if(peer != null) {
+                peer.destroyForcibly();
+            }
+            reader.shutdownNow();
+            service.stop();
+            field.set(AppServices.get(), null);
+        }
+        assertTrue(service.getRemoteRelays().isEmpty());
     }
 
     @Test

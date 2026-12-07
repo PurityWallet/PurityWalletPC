@@ -12,13 +12,15 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
-/** Runs the PWC LOCAL Provider for the wallets open in this application. */
+/** Serves the wallets open in this application over PWC LOCAL and, when requested, REMOTE. */
 public class PwcService {
     private static final Logger log = LoggerFactory.getLogger(PwcService.class);
 
@@ -33,6 +35,9 @@ public class PwcService {
     private PwcWalletBackend backend;
     private Provider provider;
     private LocalServer server;
+    private RemoteServer remoteServer;
+    private List<String> remoteRelays = List.of();
+    private Consumer<String> remotePairingCode;
     private PwcEventForwarder forwarder;
     private ScheduledExecutorService executor;
     private Status status = Status.STOPPED;
@@ -70,6 +75,11 @@ public class PwcService {
 
     public synchronized void start() {
         if(status == Status.RUNNING || status == Status.UNAVAILABLE) {
+            return;
+        }
+        if("macos-x86_64".equals(platform())) {
+            status = Status.UNAVAILABLE;
+            message = "PWC is not available on this platform (Intel Mac).";
             return;
         }
         message = null;
@@ -125,8 +135,9 @@ public class PwcService {
         backend.close();
         server.close();
         server = null;
+        closeRemote();
 
-        // SDK 0.2.1 leaves existing connections open when the listener closes.
+        // Closing the listeners leaves the pairings in the Provider's state.
         for(PairedClient client : provider.pairedClients()) {
             provider.unpairClient(client.clientId());
         }
@@ -149,6 +160,7 @@ public class PwcService {
             server.close();
             server = null;
         }
+        closeRemote();
         if(backend != null) {
             backend.close();
             backend = null;
@@ -157,6 +169,65 @@ public class PwcService {
             provider.close();
             provider = null;
         }
+    }
+
+    /** Blocks while the user approves and the SDK delivers the pairing. Call off the JavaFX thread. */
+    public void pairRemote(List<String> relays, String uri, Consumer<String> onCode) throws RemoteException {
+        List<String> requestedRelays = List.copyOf(relays);
+        Objects.requireNonNull(onCode);
+        RemoteServer remote;
+        boolean newServer;
+        synchronized(this) {
+            if(!running || remotePairingCode != null) {
+                throw new IllegalStateException("PWC is stopped or a remote pairing is already in progress.");
+            }
+            newServer = remoteServer == null;
+            if(newServer) {
+                remoteServer = RemoteServer.start(provider, providerId, requestedRelays);
+                remoteRelays = requestedRelays;
+            } else if(!remoteRelays.equals(requestedRelays)) {
+                throw new IllegalStateException("Restart PWC to change the relay list.");
+            }
+            remote = remoteServer;
+            remotePairingCode = onCode;
+        }
+
+        boolean paired = false;
+        try {
+            remote.pair(uri);
+            paired = true;
+        } finally {
+            synchronized(this) {
+                if(remoteServer == remote) {
+                    remotePairingCode = null;
+                    if(newServer && !paired) {
+                        closeRemote();
+                    }
+                } else {
+                    remote.close();
+                }
+            }
+        }
+    }
+
+    synchronized void showRemotePairingCode(String code) {
+        if(remotePairingCode != null) {
+            remotePairingCode.accept(code);
+        }
+    }
+
+    public synchronized List<String> getRemoteRelays() {
+        return remoteRelays;
+    }
+
+    private void closeRemote() {
+        // If pair() is entering JNI, its worker closes the detached server after the call returns.
+        if(remoteServer != null && remotePairingCode == null) {
+            remoteServer.close();
+        }
+        remoteServer = null;
+        remoteRelays = List.of();
+        remotePairingCode = null;
     }
 
     public synchronized List<PairedClient> pairedClients() {

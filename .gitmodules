@@ -4,3 +4,6 @@
 [submodule "lark"]
 	path = lark
 	url = ../../sparrowwallet/lark.git
+[submodule "pwc-spec"]
+	path = pwc-spec
+	url = https://github.com/BitcoinPurity/pwc-spec.git

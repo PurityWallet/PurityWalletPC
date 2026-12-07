@@ -24,11 +24,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '25.0.5+100000002.0.LTS' # Adoptium SemVer for 25.0.5.1+2
+      - uses: ./.github/actions/setup-pwc-build
       - name: Verify checkpoints against the Purity Electrum servers
         run: ./gradlew :verifyCheckpoint
-        env:
-          PWC_PACKAGES_USER: ${{ github.actor }}
-          PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}
   build:
     needs: verify-checkpoint
     runs-on: ${{ matrix.os }}
@@ -47,13 +45,11 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '25.0.5+100000002.0.LTS' # Adoptium SemVer for 25.0.5.1+2
+      - uses: ./.github/actions/setup-pwc-build
       - name: Show Build Versions
         run: ./gradlew -v
       - name: Build with Gradle
         run: ./gradlew jpackage
-        env:
-          PWC_PACKAGES_USER: ${{ github.actor }}
-          PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}
       - name: Package macOS DMG without Apple credentials
         if: ${{ runner.os == 'macOS' }}
         shell: bash
@@ -69,15 +65,9 @@ jobs:
       - name: Package Windows zip distribution
         if: ${{ runner.os == 'Windows' }}
         run: ./gradlew packageZipDistribution
-        env:
-          PWC_PACKAGES_USER: ${{ github.actor }}
-          PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}
       - name: Package Linux tar distribution
         if: ${{ runner.os == 'Linux' }}
         run: ./gradlew packageTarDistribution
-        env:
-          PWC_PACKAGES_USER: ${{ github.actor }}
-          PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}
       - name: Repackage Linux deb distribution
         if: ${{ runner.os == 'Linux' }}
         run: ./repackage.sh
@@ -92,15 +82,9 @@ jobs:
       - name: Headless build with Gradle
         if: ${{ runner.os == 'Linux' }}
         run: ./gradlew -Djava.awt.headless=true clean jpackage
-        env:
-          PWC_PACKAGES_USER: ${{ github.actor }}
-          PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}
       - name: Package Linux headless tar distribution
         if: ${{ runner.os == 'Linux' }}
         run: ./gradlew -Djava.awt.headless=true packageTarDistribution
-        env:
-          PWC_PACKAGES_USER: ${{ github.actor }}
-          PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}
       - name: Repackage Linux headless deb distribution
         if: ${{ runner.os == 'Linux' }}
         run: ./repackage.sh
