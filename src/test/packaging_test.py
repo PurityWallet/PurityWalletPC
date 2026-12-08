@@ -125,6 +125,8 @@ class PackagingTest(unittest.TestCase):
         self.assertIn(action, (ROOT / ".github/actions/update-gradle-verification/action.yaml").read_text())
         setup = (ROOT / ".github/actions/setup-pwc-build/action.yaml").read_text()
         self.assertIn("toolchain: '1.97.0'", setup)
+        self.assertIn("rustc_executable=$(rustup which --toolchain 1.97.0 rustc)", setup)
+        self.assertIn('echo "RUSTC=$rustc_executable" >> "$GITHUB_ENV"', setup)
 
     def test_pwc_sdk_dependency_and_native_library_packaging(self):
         build = (ROOT / "build.gradle").read_text()

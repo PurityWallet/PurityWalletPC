@@ -12,8 +12,11 @@ runs:
     - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
       with:
         toolchain: '1.97.0'
-    - name: Set Cargo executable for Gradle
+    - name: Set Cargo and rustc executables for Gradle
       shell: bash
       run: |
+        # Cargo invokes rustc in parallel. Use the installed compiler so those calls skip rustup component downloads.
         cargo_executable=$(rustup which --toolchain 1.97.0 cargo)
+        rustc_executable=$(rustup which --toolchain 1.97.0 rustc)
         echo "CARGO=$cargo_executable" >> "$GITHUB_ENV"
+        echo "RUSTC=$rustc_executable" >> "$GITHUB_ENV"
