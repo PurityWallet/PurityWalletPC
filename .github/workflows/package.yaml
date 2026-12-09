@@ -1,10 +1,16 @@
 # Modified for PurityWallet on 2026-10-27; see LICENSE and NOTICE.
 name: Package
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
+
+concurrency:
+  group: package-${{ github.event_name }}-${{ github.ref }}
 
 env:
   JDK_JAVAC_OPTIONS: '-Xlint:-module'
@@ -16,6 +22,16 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           submodules: recursive
+      - name: Check the release tag and package metadata
+        if: github.event_name == 'release'
+        shell: bash
+        run: |
+          version=$(sed -n "s/^version = '\(.*\)'$/\1/p" build.gradle)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Release tag $GITHUB_REF_NAME does not match the Gradle version $version" >&2
+            exit 1
+          fi
+          python3 src/test/packaging_test.py
       - name: Clear Java tool-cache for reproducibility
         shell: bash
         run: rm -rf "$RUNNER_TOOL_CACHE"/Java_*
@@ -34,7 +50,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [windows-2022, ubuntu-22.04, ubuntu-22.04-arm, macos-15-intel, macos-15]
+        os: ${{ fromJSON(github.event_name == 'release' && '["windows-2022","macos-15"]' || '["windows-2022","ubuntu-22.04","ubuntu-22.04-arm","macos-15-intel","macos-15"]') }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -49,8 +65,17 @@ jobs:
           java-version: '25.0.5+100000002.0.LTS' # Adoptium SemVer for 25.0.5.1+2
       - name: Show Build Versions
         run: ./gradlew -v
+      - name: Set up Windows installer tools
+        if: runner.os == 'Windows' && github.event_name == 'release'
+        shell: pwsh
+        run: |
+          if (-not $env:WIX) { throw 'WiX Toolset 3 is not installed (no WIX environment variable)' }
+          $wixBin = Join-Path $env:WIX 'bin'
+          $env:PATH = "$wixBin;$env:PATH"
+          $wixBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Get-Command candle.exe, light.exe
       - name: Build with Gradle
-        run: ./gradlew jpackage
+        run: ./gradlew ${{ github.event_name == 'release' && ':test :jpackage' || 'jpackage' }}
         env:
           PWC_PACKAGES_USER: ${{ github.actor }}
           PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}
@@ -67,7 +92,7 @@ jobs:
           ln -s /Applications build/dmg-root/Applications
           hdiutil create -volname PurityWallet -srcfolder build/dmg-root -format UDZO "build/jpackage/puritywallet-${release_version}-macos-$(uname -m).dmg"
       - name: Package Windows zip distribution
-        if: ${{ runner.os == 'Windows' }}
+        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
         run: ./gradlew packageZipDistribution
         env:
           PWC_PACKAGES_USER: ${{ github.actor }}
@@ -85,6 +110,8 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: PurityWallet Build - ${{ runner.os }} ${{ runner.arch }}
+          if-no-files-found: error
+          overwrite: ${{ github.event_name == 'release' }}
           path: |
             build/jpackage/*
             !build/jpackage/puritywallet/
@@ -112,3 +139,53 @@ jobs:
           path: |
             build/jpackage/*
             !build/jpackage/puritywallet/
+
+  upload-release-assets:
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download the Windows and macOS packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: PurityWallet Build - *
+          path: artifacts
+      - name: Upload installers and SHA-256 files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=${RELEASE_TAG#v}
+          msi="puritywallet-$version-windows-x64.msi"
+          dmg="puritywallet-$version-macos-arm64.dmg"
+          windows_installers=(artifacts/'PurityWallet Build - Windows X64'/*.msi)
+          if [[ ${#windows_installers[@]} -ne 1 || ! -s "${windows_installers[0]}" ]]; then
+            echo 'Expected exactly one Windows x64 MSI' >&2
+            exit 1
+          fi
+          cp "${windows_installers[0]}" "$msi"
+          cp "artifacts/PurityWallet Build - macOS ARM64/$dmg" "$dmg"
+          for installer in "$msi" "$dmg"; do
+            test -s "$installer"
+            sha256sum "$installer" > "$installer.sha256"
+          done
+
+          test "$(gh api "repos/$GH_REPO/commits/$RELEASE_TAG" --jq .sha)" = "$GITHUB_SHA"
+          existing=$(gh release view "$RELEASE_TAG" --json assets)
+          missing=()
+          for asset in "$msi" "$msi.sha256" "$dmg" "$dmg.sha256"; do
+            digest=$(jq -r --arg name "$asset" '.assets[] | select(.name == $name) | .digest // "unknown"' <<< "$existing")
+            if [[ -z "$digest" ]]; then
+              missing+=("$asset")
+            elif [[ "$digest" != "sha256:$(sha256sum "$asset" | cut -d ' ' -f 1)" ]]; then
+              echo "Release already contains different content for $asset" >&2
+              exit 1
+            fi
+          done
+          if (( ${#missing[@]} )); then
+            gh release upload "$RELEASE_TAG" "${missing[@]}"
+          fi
