@@ -97,8 +97,9 @@ class PwcServiceTest {
             }
         }
         Set<String> listeners = new HashSet<>();
-        for(String table : List.of("/proc/self/net/tcp", "/proc/self/net/tcp6")) {
-            for(String line : Files.readAllLines(Path.of(table)).stream().skip(1).toList()) {
+        // Without IPv6 there is no tcp6 table.
+        for(Path table : List.of(Path.of("/proc/self/net/tcp"), Path.of("/proc/self/net/tcp6")).stream().filter(Files::exists).toList()) {
+            for(String line : Files.readAllLines(table).stream().skip(1).toList()) {
                 String[] fields = line.strip().split("\\s+");
                 if(fields[3].equals("0A") && sockets.contains(fields[9])) {
                     listeners.add(fields[1]);
