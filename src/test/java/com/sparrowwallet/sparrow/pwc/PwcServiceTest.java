@@ -11,10 +11,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.ConnectException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
+import java.net.Proxy;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Files;
@@ -65,11 +65,12 @@ class PwcServiceTest {
         }
     }
 
-    private static boolean accepts(InetAddress address, int port) throws IOException {
-        try(Socket socket = new Socket()) {
+    /** Any failure to connect counts as not accepting: a host may refuse, drop (time out) or not route the attempt. */
+    private static boolean accepts(InetAddress address, int port) {
+        try(Socket socket = new Socket(Proxy.NO_PROXY)) {
             socket.connect(new InetSocketAddress(address, port), 2000);
             return true;
-        } catch(ConnectException e) {
+        } catch(IOException e) {
             return false;
         }
     }
