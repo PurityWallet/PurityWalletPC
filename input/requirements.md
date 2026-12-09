@@ -110,7 +110,8 @@ Help > Show Log File opens `puritywallet.log`, the file that the logback `FILE` 
 - Acceptance: a packaging check fails while the menu or a message names any other file, and passes once they name the `FILE` appender's file. A regression test starts the application with `-l` and `-d` and finds the log in the configured home only.
 
 ## REQ-020: Checkpoint gate before packaging — adopted
-Run `./gradlew :verifyCheckpoint` in the manual Package workflow before any package is built.
+Run `./gradlew :verifyCheckpoint` in the Package workflow before any package is built.
 - The check runs once, in its own `verify-checkpoint` job on `ubuntu-22.04`, with the pinned Temurin release. The PWC packages credentials are passed to its Gradle step only.
 - Every packaging job waits for it, so the workflow builds no package when the compiled in checkpoints or the live mainnet and signet header checks fail.
 - PR CI (`ci.yaml`) is unchanged. The check depends on the live Electrum servers and the chain tip, which a pull request does not change.
+- When a GitHub release is published, build the Windows x64 MSI and Apple Silicon DMG from its tagged commit. Require the tag and package version to match. After both builds pass, attach the installers and their SHA-256 files to that release.

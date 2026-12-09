@@ -186,7 +186,8 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 
 | Item | Specification |
 |---|---|
-| Workflow | `.github/workflows/package.yaml` (manual dispatch) |
-| Gate | Job `verify-checkpoint` on `ubuntu-22.04`: pinned Temurin, `./gradlew :verifyCheckpoint`, PWC packages credentials on that step only |
+| Workflow | `.github/workflows/package.yaml` runs on manual dispatch or when a GitHub release is published |
+| Gate | The `verify-checkpoint` job runs `./gradlew :verifyCheckpoint` on `ubuntu-22.04` with the pinned Temurin and Rust toolchains |
 | Packaging | The `build` matrix job `needs: verify-checkpoint`; no package is built when the gate fails |
+| Release assets | Match the published tag to the application package version. Build only the Windows x64 MSI and Apple Silicon DMG, then attach both installers and their SHA-256 files to the release after both builds pass |
 | PR CI | Unchanged; `ci.yaml` keeps its three jobs and does not contact the live Electrum servers |

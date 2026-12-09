@@ -113,6 +113,16 @@ class PackagingTest(unittest.TestCase):
         self.assertEqual(2, workflow.count("submodules: recursive"))
         self.assertNotIn("verifyCheckpoint", (ROOT / ".github/workflows/ci.yaml").read_text())
 
+    def test_package_workflow_builds_and_uploads_published_releases(self):
+        workflow = (ROOT / ".github/workflows/package.yaml").read_text()
+        self.assertRegex(workflow, r"(?m)^on:\n  workflow_dispatch:\n  release:\n    types: \[published\]$")
+        self.assertIn('"$GITHUB_REF_NAME" != "v$version"', workflow)
+        self.assertIn("'[\"windows-2022\",\"macos-15\"]'", workflow)
+        self.assertIn("github.event_name == 'release' && ':test :jpackage' || 'jpackage'", workflow)
+        self.assertRegex(workflow, r"(?m)^  upload-release-assets:\n    if: github\.event_name == 'release'\n    needs: build$")
+        self.assertEqual(1, workflow.count("contents: write"))
+        self.assertIn('gh release upload "$RELEASE_TAG" "${missing[@]}"', workflow)
+
     def test_every_dependency_workflow_can_build_the_pwc_sdk(self):
         action = "uses: ./.github/actions/setup-pwc-build"
         for name, count in [("ci.yaml", 3), ("package.yaml", 2)]:
