@@ -12,6 +12,7 @@ import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.scene.layout.GridPane;
 import org.bitcoinpurity.pwc.provider.AccountInfo;
+import org.bitcoinpurity.pwc.provider.DelegatedPrincipal;
 import org.bitcoinpurity.pwc.provider.Grant;
 import org.bitcoinpurity.pwc.provider.PairedClient;
 import org.bitcoinpurity.pwc.provider.PeerInfo;
@@ -25,9 +26,10 @@ import java.time.format.FormatStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Function;
 
-/** Settings for the PWC provider and its paired applications and grants. */
+/** Settings for the PWC provider, browser extensions, and the paired applications with their websites and grants (PWC-UX-001 §9). */
 public class PwcSettingsController extends SettingsDetailController {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT).withZone(ZoneId.systemDefault());
 
@@ -38,13 +40,28 @@ public class PwcSettingsController extends SettingsDetailController {
     private Label status;
 
     @FXML
+    private UnlabeledToggleSwitch browserEnabled;
+
+    @FXML
+    private Label browserStatus;
+
+    @FXML
+    private Button changePort;
+
+    @FXML
     private Button pairRemote;
 
     @FXML
     private Label remoteStatus;
 
     @FXML
+    private Label remoteCode;
+
+    @FXML
     private TableView<PairedClient> clients;
+
+    @FXML
+    private TableView<DelegatedPrincipal> websites;
 
     @FXML
     private TableView<Grant> grants;
@@ -53,15 +70,20 @@ public class PwcSettingsController extends SettingsDetailController {
     private Button unpair;
 
     @FXML
+    private Button revokeWebsite;
+
+    @FXML
     private Button revoke;
 
     private Task<Void> remotePairing;
+    private boolean revertingBrowserSwitch;
+    private boolean grantsOutlastPwc;
 
     @Override
     public void initializeView(Config config) {
         clients.setPlaceholder(new Label("No applications paired yet"));
         clients.getColumns().add(column("Name given by app (not verified)", PairedClient::claimedName));
-        clients.getColumns().add(column("Application", client -> client.remote() == null ? application(client.peer()) : "Remote application"));
+        clients.getColumns().add(column("Application", PwcSettingsController::kind));
         clients.getColumns().add(column("Paired", client -> date(client.pairedAt())));
         clients.getColumns().add(column("Last connected", client -> date(client.lastConnectedAt())));
         clients.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
@@ -69,14 +91,23 @@ public class PwcSettingsController extends SettingsDetailController {
         grants.setPlaceholder(new Label("No access granted"));
         grants.getColumns().add(column("Allowed", grant -> String.join(", ", grant.scopes())));
         grants.getColumns().add(column("Accounts", this::resources));
-        grants.getColumns().add(column("Expires", grant -> grant.expiresAt() == null ? "Until PWC stops" : date(grant.expiresAt())));
+        grants.getColumns().add(column("Expires", grant -> grant.expiresAt() != null ? date(grant.expiresAt()) : grantsOutlastPwc ? "No expiry" : "Until PWC stops"));
         grants.getColumns().add(column("Limit (sat)", grant -> grant.constraints() == null || grant.constraints().maxAmountSatsPerRequest() == null ? "None"
                 : String.format(Locale.ROOT, "%,d", grant.constraints().maxAmountSatsPerRequest())));
         grants.getColumns().add(column("Status", grant -> grant.status().name().toLowerCase(Locale.ROOT)));
         grants.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
 
-        clients.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, client) -> showGrants(client));
+        websites.getColumns().add(column("Website", DelegatedPrincipal::origin));
+        websites.getColumns().add(column("Window", website -> website.isPrivate() ? "Private" : "Normal"));
+        websites.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+
+        clients.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, client) -> {
+            showWebsites(client);
+            showGrants();
+        });
+        websites.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, website) -> showGrants());
         unpair.disableProperty().bind(clients.getSelectionModel().selectedItemProperty().isNull());
+        revokeWebsite.disableProperty().bind(websites.getSelectionModel().selectedItemProperty().isNull());
         revoke.disableProperty().bind(grants.getSelectionModel().selectedItemProperty().isNull());
 
         enabled.setSelected(config.isPwcEnabled());
@@ -85,10 +116,44 @@ public class PwcSettingsController extends SettingsDetailController {
             AppServices.get().setPwcEnabled(newValue);
             if(!newValue) {
                 remoteStatus.setText("");
+                remoteCode.setText("");
             }
             refresh(null);
         });
+        browserEnabled.setSelected(config.isPwcBrowserEnabled());
+        browserEnabled.selectedProperty().addListener((observable, oldValue, newValue) -> {
+            if(revertingBrowserSwitch) {
+                return;
+            }
+            if(newValue && !config.isPwcBrowserConfirmed()) {
+                if(!confirmBrowserExtensions(config.getPwcBrowserPort())) {
+                    revertingBrowserSwitch = true;
+                    browserEnabled.setSelected(false);
+                    revertingBrowserSwitch = false;
+                    return;
+                }
+                config.setPwcBrowserConfirmed(true);
+            }
+            config.setPwcBrowserEnabled(newValue);
+            AppServices.get().restartPwc();
+            refresh(null);
+        });
         refresh(null);
+    }
+
+    /** D-1: asked the first time browser extensions are allowed. */
+    private static boolean confirmBrowserExtensions(int port) {
+        return AppServices.showWarningDialog("Allow Browser Extensions", "PurityWallet will listen on 127.0.0.1 port " + port
+                + " so that a PWC browser extension on this computer can pair with it through Pair Remote App.\n\n"
+                + "A paired extension acts for websites: the wallet trusts the website addresses it reports, and each website still asks for its own permission.\n\n"
+                + "PWC restarts now, so applications on this computer must pair again.", ButtonType.CANCEL, ButtonType.OK).filter(ButtonType.OK::equals).isPresent();
+    }
+
+    private static String kind(PairedClient client) {
+        if(client.isDelegator()) {
+            return "Browser extension, acts for websites" + (Config.get().isPwcBrowserEnabled() ? "" : " (browser extensions are off)");
+        }
+        return client.remote() == null ? application(client.peer()) : "Remote application";
     }
 
     private static <T> TableColumn<T, String> column(String title, Function<T, String> value) {
@@ -123,10 +188,26 @@ public class PwcSettingsController extends SettingsDetailController {
         return names.isEmpty() ? "None" : String.join(", ", names);
     }
 
-    private void showGrants(PairedClient client) {
+    private void showWebsites(PairedClient client) {
         PwcService service = service();
-        grants.getItems().setAll(client == null || service == null ? List.of()
-                : service.grants().stream().filter(grant -> grant.clientId().equals(client.clientId())).toList());
+        boolean delegator = client != null && client.isDelegator();
+        websites.setPlaceholder(new Label(delegator ? "No websites yet" : "Select a browser extension to see its websites"));
+        DelegatedPrincipal selected = websites.getSelectionModel().getSelectedItem();
+        websites.getItems().setAll(!delegator || service == null ? List.of() : service.delegatedPrincipals(client.clientId()));
+        if(selected != null) {
+            websites.getItems().stream().filter(website -> website.clientId().equals(selected.clientId())).findFirst().ifPresent(websites.getSelectionModel()::select);
+        }
+    }
+
+    /** The grants of the selected website, or else of the selected application. */
+    private void showGrants() {
+        PwcService service = service();
+        PairedClient client = clients.getSelectionModel().getSelectedItem();
+        DelegatedPrincipal website = websites.getSelectionModel().getSelectedItem();
+        String clientId = website != null ? website.clientId() : client == null ? null : client.clientId();
+        grantsOutlastPwc = client != null && client.isDelegator();
+        grants.getItems().setAll(clientId == null || service == null ? List.of()
+                : service.grants().stream().filter(grant -> grant.clientId().equals(clientId)).toList());
     }
 
     @FXML
@@ -149,7 +230,59 @@ public class PwcSettingsController extends SettingsDetailController {
         if(selected != null) {
             clients.getItems().stream().filter(client -> client.clientId().equals(selected.clientId())).findFirst().ifPresent(clients.getSelectionModel()::select);
         }
-        showGrants(clients.getSelectionModel().getSelectedItem());
+        showWebsites(clients.getSelectionModel().getSelectedItem());
+        showGrants();
+
+        Config config = Config.get();
+        int port = config.getPwcBrowserPort();
+        boolean delegators = clients.getItems().stream().anyMatch(PairedClient::isDelegator);
+        if(!config.isPwcBrowserEnabled()) {
+            browserStatus.setText("Off (port " + port + ")" + (delegators ? ". Paired browser extensions stay paired but cannot act for websites until this is on again." : ""));
+        } else if(current != PwcService.Status.RUNNING) {
+            browserStatus.setText("Starts with PWC on port " + port);
+        } else if(service.getRelayUrl() != null) {
+            browserStatus.setText("Listening at " + service.getRelayUrl());
+        } else {
+            browserStatus.setText(service.getBrowserMessage());
+        }
+        browserEnabled.setDisable(current == PwcService.Status.UNAVAILABLE || !config.isPwcEnabled());
+        changePort.setDisable(current == PwcService.Status.UNAVAILABLE);
+    }
+
+    static boolean validPort(String text) {
+        try {
+            int port = Integer.parseInt(text.strip());
+            return port >= 1024 && port <= 65535;
+        } catch(NumberFormatException e) {
+            return false;
+        }
+    }
+
+    /** S-2: the SDK keeps each pairing on the relay it was made through, so extensions paired on the old port must pair again. */
+    @FXML
+    public void changePort(ActionEvent event) {
+        Config config = Config.get();
+        TextInputDialog dialog = new TextInputDialog(String.valueOf(config.getPwcBrowserPort()));
+        dialog.initOwner(changePort.getScene().getWindow());
+        dialog.setTitle("Extension Relay Port");
+        dialog.setHeaderText("The port of the relay for browser extensions on 127.0.0.1, from 1024 to 65535. Browser extensions must use the same port.");
+        dialog.getDialogPane().lookupButton(ButtonType.OK).disableProperty().bind(Bindings.createBooleanBinding(
+                () -> !validPort(dialog.getEditor().getText()), dialog.getEditor().textProperty()));
+        Optional<Integer> port = dialog.showAndWait().map(text -> Integer.parseInt(text.strip()));
+        if(port.isEmpty() || port.get() == config.getPwcBrowserPort()) {
+            return;
+        }
+        boolean delegators = clients.getItems().stream().anyMatch(PairedClient::isDelegator);
+        if(delegators && AppServices.showWarningDialog("Change Extension Relay Port", "Browser extensions paired through port " + config.getPwcBrowserPort()
+                + " cannot reach PurityWallet on port " + port.get() + " and must pair again. Change the port?", ButtonType.CANCEL, ButtonType.OK)
+                .filter(ButtonType.OK::equals).isEmpty()) {
+            return;
+        }
+        config.setPwcBrowserPort(port.get());
+        if(config.isPwcBrowserEnabled()) {
+            AppServices.get().restartPwc();
+        }
+        refresh(null);
     }
 
     @FXML
@@ -160,9 +293,10 @@ public class PwcSettingsController extends SettingsDetailController {
         }
 
         List<String> currentRelays = service.getRemoteRelays();
+        boolean browser = service.getRelayUrl() != null;
         TextArea relays = new TextArea(String.join("\n", currentRelays));
         relays.setPrefRowCount(3);
-        relays.setEditable(currentRelays.isEmpty());
+        relays.setEditable(currentRelays.isEmpty() || browser);
         relays.setPromptText("One wss:// relay URL per line");
         TextField link = new TextField();
         link.setPromptText("pwc-remote://…");
@@ -175,7 +309,8 @@ public class PwcSettingsController extends SettingsDetailController {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.initOwner(pairRemote.getScene().getWindow());
         dialog.setTitle("Pair Remote Application");
-        dialog.setHeaderText(currentRelays.isEmpty() ? "Paste a pairing link from the remote app and enter your relay URLs."
+        dialog.setHeaderText(browser ? "Paste a pairing link from the browser extension or remote app. The relay for browser extensions on this computer is always included; you can add relays."
+                : currentRelays.isEmpty() ? "Paste a pairing link from the remote app and enter your relay URLs."
                 : "Paste a pairing link from the remote app. Restart PWC to change the wallet relays.");
         dialog.getDialogPane().setContent(fields);
         ButtonType pair = ButtonType.NEXT;
@@ -198,10 +333,17 @@ public class PwcSettingsController extends SettingsDetailController {
         };
         remotePairing = task;
         remoteStatus.setText("Pairing in progress…");
-        task.messageProperty().addListener((observable, previous, code) ->
-                remoteStatus.setText("Compare code " + code + " in the remote application."));
-        task.setOnSucceeded(event -> finishRemotePairing("Confirm code " + task.getMessage() + " in the remote application."));
-        task.setOnFailed(event -> finishRemotePairing(remotePairingError(task.getException())));
+        remoteCode.setText("");
+        task.messageProperty().addListener((observable, previous, code) -> {
+            remoteStatus.setText("Compare code " + code + " in the browser extension or remote application.");
+            remoteCode.setText(code);
+        });
+        task.setOnSucceeded(event -> finishRemotePairing("Confirm code " + task.getMessage()
+                + " in the browser extension or remote application. If it shows another code, unpair it below."));
+        task.setOnFailed(event -> {
+            remoteCode.setText("");
+            finishRemotePairing(remotePairingError(task.getException()));
+        });
         refresh(null);
         Thread.ofVirtual().name("pwc-remote-pairing").start(task);
     }
@@ -220,6 +362,7 @@ public class PwcSettingsController extends SettingsDetailController {
                 case REFUSED -> "Remote pairing was declined.";
                 case EXPIRED -> "Remote pairing timed out. Open a new pairing link.";
                 case RELAY_UNAVAILABLE -> "The remote application's relays could not be reached.";
+                case DELEGATION_DISABLED -> "This link is from a browser extension. Turn on \"Allow browser extensions\" first, then pair again.";
             };
         }
         return "Remote pairing could not be completed. Check that PWC is running.";
@@ -228,9 +371,27 @@ public class PwcSettingsController extends SettingsDetailController {
     @FXML
     public void unpair(ActionEvent event) {
         PairedClient client = clients.getSelectionModel().getSelectedItem();
-        if(client != null && AppServices.showWarningDialog("Unpair application", "Unpair \"" + client.claimedName()
-                + "\"? It loses all access and must pair again to reconnect.", ButtonType.CANCEL, ButtonType.OK).filter(ButtonType.OK::equals).isPresent()) {
+        if(client != null && AppServices.showWarningDialog("Unpair application", unpairWarning(client), ButtonType.CANCEL, ButtonType.OK).filter(ButtonType.OK::equals).isPresent()) {
             service().unpairClient(client.clientId());
+            refresh(null);
+        }
+    }
+
+    /** REMOTE §6.2: unpairing a browser extension also removes every website it acts for. */
+    private String unpairWarning(PairedClient client) {
+        String warning = "Unpair \"" + client.claimedName() + "\"? It loses all access and must pair again to reconnect.";
+        if(client.isDelegator()) {
+            int count = service().delegatedPrincipals(client.clientId()).size();
+            warning += " Every website it acts for (" + count + ") is removed too, with all of its access.";
+        }
+        return warning;
+    }
+
+    @FXML
+    public void revokeWebsite(ActionEvent event) {
+        DelegatedPrincipal website = websites.getSelectionModel().getSelectedItem();
+        if(website != null) {
+            service().revokeDelegated(website.clientId());
             refresh(null);
         }
     }

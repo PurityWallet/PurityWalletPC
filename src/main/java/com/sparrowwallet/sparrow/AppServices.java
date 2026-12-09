@@ -539,12 +539,24 @@ public class AppServices {
     public void setPwcEnabled(boolean enabled) {
         if(pwcService != null) {
             if(enabled) {
+                Config config = Config.get();
+                pwcService.setBrowserExtensions(config.isPwcBrowserEnabled(), config.getPwcBrowserPort());
                 pwcService.start();
+                String browserMessage = pwcService.getBrowserMessage();
+                if(browserMessage != null) {
+                    Platform.runLater(() -> showErrorDialog("Browser Extensions Cannot Connect", browserMessage));
+                }
             } else {
                 pwcService.stop();
             }
             pwcHost.setActive(pwcService.getStatus() == PwcService.Status.RUNNING);
         }
+    }
+
+    /** Applies changed PWC settings: browser extensions and their port are fixed while PWC runs. */
+    public void restartPwc() {
+        setPwcEnabled(false);
+        setPwcEnabled(Config.get().isPwcEnabled());
     }
 
     public void setPreventSleep(boolean preventSleep) {

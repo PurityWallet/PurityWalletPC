@@ -146,7 +146,7 @@ public class PwcPromptHandler implements PromptHandler {
                 answer(pairing::approve);
                 done.complete(null);
             }, done);
-            case RemotePairingPrompt pairing -> decide(new PwcPairingDialog(pairing.request(), () -> pairing.isWithdrawn() || backend.isClosed()), pairing, () -> {
+            case RemotePairingPrompt pairing -> decide(new PwcPairingDialog(pairing.request(), pairing.isDelegator(), () -> pairing.isWithdrawn() || backend.isClosed()), pairing, () -> {
                 service.showRemotePairingCode(PwcPairingDialog.formatCode(pairing.request().sas()));
                 answer(pairing::approve);
                 done.complete(null);

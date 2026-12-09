@@ -29,10 +29,21 @@
             <Field text="Status:">
                 <Label fx:id="status" wrapText="true" />
             </Field>
+            <Field text="Allow browser extensions:">
+                <UnlabeledToggleSwitch fx:id="browserEnabled" />
+                <HelpLabel helpText="Lets a PWC browser extension on this computer pair with PurityWallet through a relay on 127.0.0.1 and act for websites. Each website still asks for its own permission. Changing this restarts PWC."/>
+            </Field>
+            <Field text="Extension relay:">
+                <Label fx:id="browserStatus" wrapText="true" />
+                <Button fx:id="changePort" text="Change Port…" onAction="#changePort" />
+            </Field>
             <Field text="Remote applications:">
                 <Button fx:id="pairRemote" text="Pair Remote App" onAction="#pairRemote" />
-                <HelpLabel helpText="Pair using a link from the remote app. PWC connects directly to the relays you enter."/>
+                <HelpLabel helpText="Pair using a link from a browser extension or a remote app. PWC connects directly to the relays you enter."/>
                 <Label fx:id="remoteStatus" wrapText="true" />
+            </Field>
+            <Field>
+                <Label fx:id="remoteCode" style="-fx-font-size: 32px; -fx-font-family: monospace; -fx-font-weight: bold" />
             </Field>
         </Fieldset>
         <Fieldset inputGrow="ALWAYS" text="Paired applications">
@@ -42,7 +53,10 @@
                     <Button fx:id="unpair" text="Unpair" onAction="#unpair" />
                     <Button text="Refresh" onAction="#refresh" />
                 </HBox>
-                <Label text="Access granted to the selected application:" />
+                <Label text="Websites the selected browser extension acts for:" />
+                <TableView fx:id="websites" prefHeight="110" />
+                <Button fx:id="revokeWebsite" text="Revoke Website" onAction="#revokeWebsite" />
+                <Label text="Access granted to the selected website, or else to the selected application:" />
                 <TableView fx:id="grants" prefHeight="140" />
                 <Button fx:id="revoke" text="Revoke" onAction="#revoke" />
             </VBox>

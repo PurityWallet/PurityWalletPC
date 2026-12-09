@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 /** PWC-UX-001 §4: signing a transaction. Everything shown is computed by the Provider from the PSBT itself. */
 class PwcPsbtDialog extends PwcPromptDialog {
     PwcPsbtDialog(PsbtSignRequest request, String accountName, long highFeeRate, BooleanSupplier isWithdrawn) {
-        super("Sign Transaction", "An application asks you to sign a transaction", isWithdrawn);
+        super("Sign Transaction", asking(request.requester()) + " asks you to sign a transaction", isWithdrawn);
         addRequester(request.requester());
         addNetwork(request.network());
         addDetail("From account", accountName);

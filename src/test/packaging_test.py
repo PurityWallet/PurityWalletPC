@@ -142,7 +142,7 @@ class PackagingTest(unittest.TestCase):
         build = (ROOT / "build.gradle").read_text()
         self.assertIn("url = https://github.com/BitcoinPurity/pwc-spec.git", (ROOT / ".gitmodules").read_text())
         self.assertIn("includeBuild('pwc-spec/pwc-provider-java')", (ROOT / "settings.gradle").read_text())
-        self.assertIn("implementation('org.bitcoinpurity.pwc:pwc-provider-java:0.3.0')", build)
+        self.assertIn("implementation('org.bitcoinpurity.pwc:pwc-provider-java:0.4.0')", build)
         self.assertEqual(2, build.count('"--enable-native-access=org.bitcoinpurity.pwc.provider"'))
         self.assertIn("glob:/org.bitcoinpurity.pwc.provider/org/bitcoinpurity/pwc/provider/native/**", build)
         self.assertIn("'pwc-provider-java-'   : \"org/bitcoinpurity/pwc/provider/native/${pwcPlatform}/*\"", build)

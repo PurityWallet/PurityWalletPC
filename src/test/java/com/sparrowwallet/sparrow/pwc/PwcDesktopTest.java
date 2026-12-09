@@ -49,6 +49,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import com.sparrowwallet.sparrow.control.UnlabeledToggleSwitch;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -57,7 +58,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfSystemProperty(named = "purity.ui.tests", matches = "true")
 class PwcDesktopTest {
     private static final PeerInfo PEER = new PeerInfo(42, Path.of("/usr/bin/trader"));
-    private static final Requester REQUESTER = new Requester("cl-1", "Trader", PEER, null);
+    private static final Requester REQUESTER = new Requester("cl-1", "Trader", PEER, null, null);
+    private static final List<String> alerts = new CopyOnWriteArrayList<>();
+    private static volatile ButtonType alertAnswer = ButtonType.OK;
     private static Stage owner;
 
     @TempDir
@@ -76,7 +79,8 @@ class PwcDesktopTest {
                 public void start(Stage stage) {}
             }, new InteractionServices() {
                 public Optional<ButtonType> showAlert(String title, String content, Alert.AlertType type, Node graphic, ButtonType... buttons) {
-                    return Optional.of(ButtonType.OK);
+                    alerts.add(title + ": " + content);
+                    return Optional.of(alertAnswer);
                 }
 
                 public Optional<String> requestPassphrase(String name, Keystore keystore) {
@@ -93,6 +97,8 @@ class PwcDesktopTest {
     @BeforeEach
     void regtest() {
         Network.set(Network.REGTEST);
+        alerts.clear();
+        alertAnswer = ButtonType.OK;
     }
 
     @AfterAll
@@ -318,6 +324,311 @@ class PwcDesktopTest {
             Thread.sleep(100);
         }
         fail("No PWC dialog was shown for " + button.getText());
+    }
+
+    private static int freePort() throws Exception {
+        try(java.net.ServerSocket socket = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
+            return socket.getLocalPort();
+        }
+    }
+
+    private static final String[] DELEGATOR_STATEMENTS = {"This application will act for websites.",
+            "The wallet will trust the website addresses it reports.", "Each website will still ask for its own permission."};
+
+    @Test
+    void delegatorPairingStatesWhatItMeansAndShowsTheCode() throws Exception {
+        RemotePairingRequest request = new RemotePairingRequest("Shop Helper", List.of("ws://127.0.0.1:27180"), "084418", "ab".repeat(32));
+        Boolean result = show(() -> new PwcPairingDialog(request, true, () -> false), dialog -> {
+            String text = allText(dialog.getDialogPane());
+            for(String statement : DELEGATOR_STATEMENTS) {
+                assertTrue(text.contains(statement), text);
+            }
+            assertTrue(text.contains("084 418"), text);
+            assertTrue(text.contains("\"Shop Helper\" (not verified)"), text);
+            assertTrue(text.contains("ws://127.0.0.1:27180"), text);
+            assertEquals("Pair Browser Extension", dialog.getTitle());
+            assertNotNull(dialog.getDialogPane().lookupButton(PwcPromptDialog.REJECT));
+            assertFalse(dialog.approveButton().isDefaultButton());
+            snapshot(dialog, "pwc-delegator-pairing.png");
+            dialog.close();
+        });
+        assertEquals(Boolean.FALSE, result);
+
+        show(() -> new PwcPairingDialog(request, false, () -> false), dialog -> {
+            String text = allText(dialog.getDialogPane());
+            assertFalse(text.contains(DELEGATOR_STATEMENTS[0]), text);
+            assertTrue(text.contains("084 418"), text);
+            dialog.close();
+        });
+    }
+
+    @Test
+    void delegatedRequestsShowTheWebsiteAndTheExtensionItCameThrough() throws Exception {
+        Requester website = new Requester("cl-site", "Shop Helper", new PeerInfo(null, null), new RemotePeer("ab".repeat(32), List.of("ws://127.0.0.1:27180")),
+                new Delegation("https://shop.example", true, "cl-ext", "Shop Helper"));
+        List<Callable<PwcPromptDialog>> dialogs = List.of(
+                () -> new PwcPermissionDialog(new PermissionRequest(website, List.of("wallets:read"), null, List.of(), List.of(), null, null), "regtest", List.of(), () -> false),
+                () -> new PwcPsbtDialog(new PsbtSignRequest(website, "acc", "regtest", List.of(0), 1,
+                        List.of(new OutputSummary("bcrt1qpaymentaddressxx", "0014", 250_000, false)), 1_000, 1_250, new byte[0]), "Main — Deposit", 500_000, () -> false),
+                () -> new PwcMessageDialog(new MessageSignRequest(website, "acc", "regtest", "bcrt1qaddress", "Hello", MessageFormat.BIP322_SIMPLE), "Main — Deposit", () -> false));
+        for(Callable<PwcPromptDialog> create : dialogs) {
+            show(create, dialog -> {
+                String text = allText(dialog.getDialogPane());
+                assertTrue(text.contains("https://shop.example"), text);
+                assertTrue(text.contains("\"Shop Helper\" (browser extension, name not verified)"), text);
+                assertTrue(text.contains("Private browsing window"), text);
+                assertTrue(dialog.getDialogPane().getHeaderText().startsWith("A website asks"), dialog.getDialogPane().getHeaderText());
+                assertFalse(text.contains("Remote application"), text);
+                if(dialog instanceof PwcPermissionDialog) {
+                    snapshot(dialog, "pwc-delegated-permission.png");
+                }
+                dialog.close();
+            });
+        }
+        PermissionRequest normal = new PermissionRequest(new Requester("cl-site", "Shop", new PeerInfo(null, null), null,
+                new Delegation("https://shop.example", false, "cl-ext", "Shop Helper")), List.of("wallets:read"), null, List.of(), List.of(), null, null);
+        show(() -> new PwcPermissionDialog(normal, "regtest", List.of(), () -> false), dialog -> {
+            assertFalse(allText(dialog.getDialogPane()).contains("Private browsing window"));
+            dialog.close();
+        });
+        show(() -> new PwcPermissionDialog(new PermissionRequest(REQUESTER, List.of("wallets:read"), null, List.of(), List.of(), null, null), "regtest", List.of(), () -> false), dialog -> {
+            String text = allText(dialog.getDialogPane());
+            assertTrue(text.contains("/usr/bin/trader (process 42)") && !text.contains("Website"), text);
+            assertTrue(dialog.getDialogPane().getHeaderText().startsWith("An application asks"));
+            dialog.close();
+        });
+    }
+
+    private static Parent showSettings() throws Exception {
+        return onFx(() -> {
+            FXMLLoader loader = new FXMLLoader(AppServices.class.getResource("settings/pwc.fxml"));
+            Parent root = loader.load();
+            ((PwcSettingsController)loader.getController()).initializeView(Config.get());
+            owner.setScene(new Scene(root, 820, 900));
+            root.applyCss();
+            root.layout();
+            return root;
+        });
+    }
+
+    /**
+     * Pairs {@code remote_peer --delegator} through the settings page, checks the prompt's statements and code against
+     * the code the extension computes, and grants the website it acts for. Returns the extension's client id.
+     */
+    private static String pairExtensionAndGrantAWebsite(PwcService service, String relay) throws Exception {
+        Process peer = new ProcessBuilder(System.getProperty("pwc.remotePeer"), "--delegator", "--relay", relay)
+                .redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        ObjectMapper json = new ObjectMapper();
+        ExecutorService reader = Executors.newSingleThreadExecutor();
+        try(var output = peer.inputReader()) {
+            Callable<JsonNode> next = () -> reader.submit(() -> json.readTree(output.readLine())).get(60, TimeUnit.SECONDS);
+            String link = next.call().get("uri").asText();
+            assertTrue(link.contains("delegator=1"), link);
+            Parent root = showSettings();
+            onFx(() -> {
+                Button pair = (Button)root.lookup("#pairRemote");
+                assertFalse(pair.isDisabled());
+                Platform.runLater(pair::fire);
+                return null;
+            });
+            answerWhenShown(ButtonType.NEXT, pane -> {
+                assertEquals(relay, ((TextArea)pane.lookup(".text-area")).getText(), "the loopback relay is offered");
+                ((TextField)pane.lookup(".text-field")).setText(link);
+            });
+            String[] prompt = new String[1];
+            answerWhenShown(PwcPromptDialog.APPROVE, pane -> prompt[0] = allText(pane));
+            String sas = next.call().get("sas").asText();
+            for(String statement : DELEGATOR_STATEMENTS) {
+                assertTrue(prompt[0].contains(statement), prompt[0]);
+            }
+            assertTrue(prompt[0].contains("\"Remote test client\" (not verified)"), prompt[0]);
+            assertTrue(prompt[0].contains(PwcPairingDialog.formatCode(sas)), "the wallet shows the code the extension shows: " + prompt[0]);
+            assertEquals(PwcPairingDialog.formatCode(sas), onFx(() -> ((Label)root.lookup("#remoteCode")).getText()));
+
+            String website = next.call().get("delegate").get("client_id").asText();
+            answerWhenShown(PwcPromptDialog.APPROVE, pane -> {
+                String text = allText(pane);
+                assertTrue(text.contains("https://shop.example"), text);
+                assertTrue(text.contains("\"Remote test client\" (browser extension, name not verified)"), text);
+                assertTrue(pane.getHeaderText().startsWith("A website asks"), pane.getHeaderText());
+            });
+            assertEquals("completed", next.call().get("operation").get("state").asText());
+            assertTrue(next.call().get("done").asBoolean());
+            assertTrue(peer.waitFor(20, TimeUnit.SECONDS));
+            assertEquals(0, peer.exitValue());
+            String extension = service.pairedClients().stream().filter(client -> service.delegatedPrincipals(client.clientId()).stream()
+                    .anyMatch(principal -> principal.clientId().equals(website))).findFirst().orElseThrow().clientId();
+            assertTrue(service.grants().stream().anyMatch(grant -> grant.clientId().equals(website) && grant.scopes().equals(List.of("wallets:read"))));
+            return extension;
+        } finally {
+            peer.destroyForcibly();
+            reader.shutdownNow();
+        }
+    }
+
+    private static PwcService browserService(PwcHost host, File dir, String providerId, int port) throws Exception {
+        Path endpoints = PwcPlatform.isWindows() ? null : dir.toPath().resolve("run");
+        PwcService service = new PwcService(host, new File(dir, "pwc"), endpoints, providerId, PwcPromptHandler::new);
+        service.setBrowserExtensions(true, port);
+        var field = AppServices.class.getDeclaredField("pwcService");
+        field.setAccessible(true);
+        field.set(AppServices.get(), service);
+        service.start();
+        assertEquals(PwcService.Status.RUNNING, service.getStatus(), service.getMessage());
+        assertEquals("ws://127.0.0.1:" + port, service.getRelayUrl());
+        return service;
+    }
+
+    @Test
+    @EnabledIf("com.sparrowwallet.sparrow.pwc.PwcPlatform#hasNativeLibrary")
+    void aBrowserExtensionPairsThroughTheLoopbackRelayAndTheWalletManagesItsWebsites() throws Exception {
+        FakeHost host = new FakeHost();
+        host.forms.add(new WalletForm(new Storage(new File(dir, "shop")), PwcTestWallets.software("Shop", ScriptType.P2WPKH)));
+        int port = freePort();
+        String relay = "ws://127.0.0.1:" + port;
+        String providerId = "pwc-ext-" + UUID.randomUUID().toString().substring(0, 8);
+        Config config = Config.get();
+        boolean browser = config.isPwcBrowserEnabled();
+        config.setPwcBrowserEnabled(true);
+        PwcService[] service = {browserService(host, dir, providerId, port)};
+        try {
+            // The wallet lists the extension and its website, and revokes the website alone.
+            String first = pairExtensionAndGrantAWebsite(service[0], relay);
+            Parent root = showSettings();
+            onFx(() -> {
+                assertEquals("Listening at " + relay, ((Label)root.lookup("#browserStatus")).getText());
+                @SuppressWarnings("unchecked")
+                TableView<PairedClient> clients = (TableView<PairedClient>)root.lookup("#clients");
+                assertEquals(1, clients.getItems().size());
+                assertTrue(clients.getItems().getFirst().isDelegator());
+                assertEquals("Browser extension, acts for websites", clients.getColumns().get(1).getCellData(0));
+                clients.getSelectionModel().selectFirst();
+                @SuppressWarnings("unchecked")
+                TableView<DelegatedPrincipal> websites = (TableView<DelegatedPrincipal>)root.lookup("#websites");
+                assertEquals(List.of("https://shop.example"), websites.getItems().stream().map(DelegatedPrincipal::origin).toList());
+                @SuppressWarnings("unchecked")
+                TableView<Grant> grants = (TableView<Grant>)root.lookup("#grants");
+                assertTrue(grants.getItems().isEmpty(), "the extension itself holds no grant");
+                websites.getSelectionModel().selectFirst();
+                assertEquals(1, grants.getItems().size());
+                assertEquals(List.of("wallets:read"), grants.getItems().getFirst().scopes());
+                assertEquals("No expiry", grants.getColumns().get(2).getCellData(0));
+                Files.createDirectories(Path.of("build/qa"));
+                ImageIO.write(SwingFXUtils.fromFXImage(root.snapshot(null, null), null), "png", Path.of("build/qa/pwc-settings-extension.png").toFile());
+
+                String website = websites.getItems().getFirst().clientId();
+                ((Button)root.lookup("#revokeWebsite")).fire();
+                assertTrue(websites.getItems().isEmpty());
+                assertTrue(grants.getItems().isEmpty());
+                assertTrue(service[0].grants().stream().noneMatch(grant -> grant.clientId().equals(website)));
+                assertEquals(List.of(first), service[0].pairedClients().stream().map(PairedClient::clientId).toList(), "the extension stays paired");
+                return null;
+            });
+
+            // A second extension and its website outlast a restart, without pairing again.
+            String second = pairExtensionAndGrantAWebsite(service[0], relay);
+            service[0].stop();
+            service[0] = browserService(host, dir, providerId, port);
+            assertEquals(Set.of(first, second), service[0].pairedClients().stream().map(PairedClient::clientId).collect(java.util.stream.Collectors.toSet()));
+            assertTrue(service[0].pairedClients().stream().allMatch(PairedClient::isDelegator));
+            List<DelegatedPrincipal> restored = service[0].delegatedPrincipals(second);
+            assertEquals(List.of("https://shop.example"), restored.stream().map(DelegatedPrincipal::origin).toList());
+            assertTrue(service[0].grants().stream().anyMatch(grant -> grant.clientId().equals(restored.getFirst().clientId())));
+            assertEquals(List.of(relay), service[0].getRemoteRelays());
+
+            // Unpairing the extension removes its websites, and the confirmation says so.
+            Parent restarted = showSettings();
+            onFx(() -> {
+                @SuppressWarnings("unchecked")
+                TableView<PairedClient> clients = (TableView<PairedClient>)restarted.lookup("#clients");
+                clients.getItems().stream().filter(client -> client.clientId().equals(second)).findFirst().ifPresent(clients.getSelectionModel()::select);
+                ((Button)restarted.lookup("#unpair")).fire();
+                return null;
+            });
+            assertTrue(alerts.getLast().contains("Every website it acts for (1) is removed too"), alerts.getLast());
+            assertTrue(service[0].delegatedPrincipals(second).isEmpty());
+            assertTrue(service[0].grants().stream().noneMatch(grant -> grant.clientId().equals(restored.getFirst().clientId())));
+            assertEquals(List.of(first), service[0].pairedClients().stream().map(PairedClient::clientId).toList());
+        } finally {
+            service[0].stop();
+            config.setPwcBrowserEnabled(browser);
+            var field = AppServices.class.getDeclaredField("pwcService");
+            field.setAccessible(true);
+            field.set(AppServices.get(), null);
+        }
+    }
+
+    @Test
+    @EnabledIf("com.sparrowwallet.sparrow.pwc.PwcPlatform#hasNativeLibrary")
+    void allowingBrowserExtensionsAsksOnceRestartsPwcAndFollowsThePort() throws Exception {
+        Config config = Config.get();
+        boolean pwc = config.isPwcEnabled(), browser = config.isPwcBrowserEnabled(), confirmed = config.isPwcBrowserConfirmed();
+        int previousPort = config.getPwcBrowserPort();
+        int port = freePort();
+        config.setPwcEnabled(true);
+        config.setPwcBrowserEnabled(false);
+        config.setPwcBrowserConfirmed(false);
+        config.setPwcBrowserPort(port);
+        Path endpoints = PwcPlatform.isWindows() ? null : dir.toPath().resolve("run");
+        PwcService service = new PwcService(new FakeHost(), new File(dir, "pwc"), endpoints, "pwc-switch-" + UUID.randomUUID().toString().substring(0, 8), PwcPromptHandler::new);
+        var serviceField = AppServices.class.getDeclaredField("pwcService");
+        serviceField.setAccessible(true);
+        serviceField.set(AppServices.get(), service);
+        var hostField = AppServices.class.getDeclaredField("pwcHost");
+        hostField.setAccessible(true);
+        hostField.set(AppServices.get(), new AppPwcHost());
+        try {
+            AppServices.get().setPwcEnabled(true);
+            assertNull(service.getRelayUrl());
+            Parent root = showSettings();
+            UnlabeledToggleSwitch extensions = (UnlabeledToggleSwitch)root.lookup("#browserEnabled");
+            Label status = (Label)root.lookup("#browserStatus");
+            onFx(() -> {
+                assertEquals("Off (port " + port + ")", status.getText());
+                alertAnswer = ButtonType.CANCEL;
+                extensions.setSelected(true);
+                assertFalse(extensions.isSelected(), "cancelling the confirmation leaves the switch off");
+                assertFalse(config.isPwcBrowserEnabled());
+                assertNull(service.getRelayUrl());
+
+                alertAnswer = ButtonType.OK;
+                extensions.setSelected(true);
+                assertTrue(alerts.getLast().contains("127.0.0.1 port " + port), alerts.getLast());
+                assertTrue(config.isPwcBrowserEnabled() && config.isPwcBrowserConfirmed());
+                assertEquals("ws://127.0.0.1:" + port, service.getRelayUrl());
+                assertEquals("Listening at ws://127.0.0.1:" + port, status.getText());
+
+                extensions.setSelected(false);
+                assertNull(service.getRelayUrl());
+                extensions.setSelected(true);
+                assertEquals(2, alerts.size(), "the confirmation is asked once");
+                assertEquals("ws://127.0.0.1:" + port, service.getRelayUrl());
+                return null;
+            });
+
+            int newPort = freePort();
+            onFx(() -> {
+                Platform.runLater(((Button)root.lookup("#changePort"))::fire);
+                return null;
+            });
+            answerWhenShown(ButtonType.OK, pane -> {
+                TextField editor = (TextField)pane.lookup(".text-field");
+                editor.setText("80");
+                assertTrue(pane.lookupButton(ButtonType.OK).isDisabled(), "ports below 1024 are refused");
+                editor.setText(String.valueOf(newPort));
+            });
+            assertEquals(newPort, config.getPwcBrowserPort());
+            assertEquals("ws://127.0.0.1:" + newPort, service.getRelayUrl());
+            assertEquals("Listening at ws://127.0.0.1:" + newPort, onFx(status::getText));
+        } finally {
+            service.stop();
+            config.setPwcEnabled(pwc);
+            config.setPwcBrowserEnabled(browser);
+            config.setPwcBrowserConfirmed(confirmed);
+            config.setPwcBrowserPort(previousPort);
+            serviceField.set(AppServices.get(), null);
+            hostField.set(AppServices.get(), null);
+        }
     }
 
     @Test

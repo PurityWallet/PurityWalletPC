@@ -26,7 +26,7 @@ All GitHub packaging workflows must operate without signing private keys, certif
 Mainnet uses read-only `GET https://mempool.space/api/tx/{txid}` and `/tx/{txid}/outspends`; Purity signet uses the corresponding paths under `https://mempool.space/signet/api`. The service captures the network-specific base URL when creating its task, with no cross-network fallback. The transaction must identify the requested txid; each checked vout must supply an integer value, hexadecimal scriptpubkey and boolean spent state. Only transaction HTTP 404 means absent; timeouts, other HTTP failures, missing metadata and malformed bodies mean unknown. Requests use the configured proxy, a 10-second request timeout, at most four concurrent transaction groups and no persistent response cache. Only txids are sent; no addresses, keys, PSBTs or signed transactions are submitted. Offline mode, regtest and unsupported testnets make no legacy requests. This service provides advisory replay information and does not replace Purity verification.
 
 ## PWC provider (REQ-014)
-- PWC Core v0.2.1 runs over LOCAL v0.1.0 (`pwc-local/1`) and REMOTE v0.1.0. The SDK's API contract defines capabilities, limits, method semantics and error codes. Gradle builds `org.bitcoinpurity.pwc:pwc-provider-java:0.3.0` from the pinned `pwc-spec` submodule.
+- PWC Core v0.2.1 runs over LOCAL v0.2.0 (`pwc-local/1`) and REMOTE v0.2.0. The SDK's API contract defines capabilities, limits, method semantics and error codes. Gradle builds `org.bitcoinpurity.pwc:pwc-provider-java:0.4.0` from the pinned `pwc-spec` submodule.
 - Provider id and endpoint: `puritywallet`, `puritywallet-signet` or `puritywallet-regtest`, giving `<endpoint directory>/<id>.sock` on macOS and Linux and `\\.\pipe\pwc-<sid>-<id>` on Windows.
 - Account methods:
 
@@ -45,8 +45,15 @@ Multisignature, nested SegWit, Taproot and silent-payment accounts are not liste
 - Fee estimates convert the connected node's sat/vB targets to sat/kvB, using the rate of the largest target not above the requested one; no third-party fee source is used.
 - PSBTs created for `psbt.create` are version 0, the only version the SDK signs. On mainnet and Purity signet, signing requires explicit replay-risk acknowledgement if input metadata cannot be verified against the previous transaction.
 - The remote application provides a version 1 `pwc-remote:` pairing link. The wallet starts REMOTE with the user-supplied relay URLs, displays the SDK's six-digit authentication code, and delivers the pairing after wallet approval. The remote application displays the same code for the user's confirmation. Relay connections are direct.
-- Pairing credentials and grants are valid for the current run of PWC. After a wallet restart or after PWC is turned off and on, clients pair and request grants again.
+- LOCAL and ordinary REMOTE pairing credentials and grants are valid for the current run of PWC. After a wallet restart or after PWC is turned off and on, these clients pair and request grants again. Browser extension pairings follow REQ-021.
 - No PWC endpoint is opened on Intel Macs, in terminal mode, or while the switch is off.
+
+## Browser extensions (REQ-021)
+- Browser extensions pair over REMOTE v0.2.0 as delegators (§4.6) with a `pwc-remote:` link that carries `delegator=1`. Each website is a delegated principal (§6.2) identified by its origin; its requests use the Core v0.2.1 methods and errors above, with grants of its own.
+- With "Allow browser extensions" off (the default), the Provider is created without delegation. A delegator link fails with `DELEGATION_DISABLED` before any prompt, and PWC opens no TCP listener.
+- With it on, the loopback relay (§5.7) listens on `ws://127.0.0.1:<port>`, port 27180 by default and 1024–65535 when changed, bound to 127.0.0.1 only. REMOTE uses it as its first relay; user-supplied relays are added after it. A port that cannot be bound leaves LOCAL running and opens no relay.
+- Extension pairings, their websites and the websites' grants are kept in `<data dir>/pwc/provider-snapshot` (SDK `saveState` format, owner-only) and restored when PWC starts, so extensions do not pair again. Websites in private windows are not kept. Turning the switch off keeps them; the extension cannot act for websites until the switch is on again.
+- Revoking a website (`revokeDelegated`) removes it and its grants; the extension stays paired. Unpairing an extension removes all its websites.
 
 ## Upstream Sparrow sync (REQ-018)
 - Tor connections use the bundled Tor 0.4.9.5 client, which supports the client protocols the Tor network requires.

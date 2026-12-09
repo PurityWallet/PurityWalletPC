@@ -52,7 +52,7 @@ class PwcPermissionDialog extends PwcPromptDialog {
     private final TextField amountLimit = new TextField();
 
     PwcPermissionDialog(PermissionRequest request, String network, List<Account> offered, BooleanSupplier isWithdrawn) {
-        super("Allow Access", "An application asks for access to your wallet", isWithdrawn);
+        super("Allow Access", asking(request.requester()) + " asks for access to your wallet", isWithdrawn);
         this.request = request;
         this.network = network;
         addRequester(request.requester());

@@ -90,7 +90,7 @@ Use 1.1.1 consistently in application, archives and native bundle/installer meta
 
 ## REQ-014: PWC provider — adopted
 
-PurityWallet desktop serves PWC Core v0.2.1 over LOCAL v0.1.0 and REMOTE v0.1.0 with the PWC Java Provider SDK 0.3.0. Local applications connect through a Unix socket (macOS, Linux) or named pipe (Windows). Both transports support pairing, permissions, wallet reads, PSBT creation, and requests for PSBT and message signatures. The user approves pairing, permissions and signatures in the wallet.
+PurityWallet desktop serves PWC Core v0.2.1 over LOCAL v0.2.0 and REMOTE v0.2.0 with the PWC Java Provider SDK 0.4.0. Local applications connect through a Unix socket (macOS, Linux) or named pipe (Windows). Both transports support pairing, permissions, wallet reads, PSBT creation, and requests for PSBT and message signatures. The user approves pairing, permissions and signatures in the wallet.
 
 | Item | Specification |
 |---|---|
@@ -105,7 +105,8 @@ PurityWallet desktop serves PWC Core v0.2.1 over LOCAL v0.1.0 and REMOTE v0.1.0 
 | Passwords | Asked after approval, in a separate dialog; one decrypted copy per signature, bound to that request, valid 2 minutes, cleared afterwards (REQ-017) |
 | Fees and broadcast | Connected-node estimates only; broadcast through the current connection within 30 seconds, `NETWORK_UNAVAILABLE` when offline, unreachable or late (REQ-017) |
 | Replay protection | REQ-011 check and acknowledgement before approving a PWC signature; the clearance covers the PWC broadcast of that transaction for 30 minutes; other PWC broadcasts on mainnet and signet get `POLICY_VIOLATION` (REQ-017) |
-| Access lifetime | Pairings and grants expire when PWC stops. Applications pair and request access again after a wallet restart or when PWC is turned off and on. Wallet and account IDs remain stable. |
+| Access lifetime | LOCAL and ordinary REMOTE pairings and their grants end when PWC stops; these applications pair and request access again after a wallet restart or when PWC is turned off and on. Browser extension pairings, their websites and the websites' grants are kept (REQ-021). Wallet and account IDs remain stable. |
+| Browser extensions | Off by default; see REQ-021 |
 | Platforms | linux-x86_64, linux-aarch64, macos-aarch64, windows-x86_64. Intel Macs show PWC as unavailable; CI builds no Intel DMG |
 
 Prompts follow PWC-UX-001: pairing shows the peer process and the six-digit code, with the claimed name marked unverified; permission prompts let the user narrow scopes, accounts, expiry and amount limits; PSBT prompts show the SDK-computed outputs, fee, fee rate, total leaving the account and change; message prompts show the exact message, address and format. Withdrawn prompts close automatically and closing a prompt rejects it. Endpoint errors (already running, name taken, unsafe directory, path too long, I/O) are reported in the PWC page without affecting the rest of the wallet.
@@ -140,7 +141,7 @@ The PWC Java Provider SDK calls the wallet backend serially and releases its sta
 
 | Item | Specification |
 |---|---|
-| SDK | `org.bitcoinpurity.pwc:pwc-provider-java:0.3.0` from the pinned `pwc-spec` submodule. `local.hello` reports the REQ-014 provider id. |
+| SDK | `org.bitcoinpurity.pwc:pwc-provider-java:0.4.0` from the pinned `pwc-spec` submodule. `local.hello` reports the REQ-014 provider id. |
 | Wallet data | Read from an immutable view of the open wallets and the connection, republished by the JavaFX thread after wallet and connection events; no backend method touches JavaFX objects or live wallet models |
 | New addresses | Chosen from the view, never handed out twice in a session; the label and gap limit are applied to the wallet on the JavaFX thread without waiting |
 | User interaction | Only in the prompt flow, after the user approves and before the prompt is answered: replay acknowledgement, password, device confirmation |
@@ -191,3 +192,24 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 | Packaging | The `build` matrix job `needs: verify-checkpoint`; no package is built when the gate fails |
 | Release assets | Match the published tag to the application package version. Build only the Windows x64 MSI and Apple Silicon DMG, then attach both installers and their SHA-256 files to the release after both builds pass |
 | PR CI | Unchanged; `ci.yaml` keeps its three jobs and does not contact the live Electrum servers |
+
+## REQ-021: Browser extensions through REMOTE — adopted
+
+Web pages use PurityWallet through a PWC browser extension in bridge mode (PWC-TRANSPORT-BROWSER v0.2.0 §7). The extension pairs over REMOTE as a delegator (PWC-TRANSPORT-REMOTE v0.2.0 §4.6) and forwards each website's requests with its origin; each website is a delegated principal with its own grants (§6.2). On the same computer it reaches the wallet through the wallet's loopback relay (§5.7). The SDK 0.4.0 implements the protocol; the wallet adds the items below. PurityWallet ships no extension and no public relay.
+
+| Item | Specification |
+|---|---|
+| Switch | Settings → PWC → **Allow browser extensions**, below Enable PWC and only while it is on; off by default. The first time it is turned on, a confirmation names the port and states what a paired extension may do. Changing it restarts PWC |
+| Off | No TCP listener; the Provider refuses delegation, so a `delegator=1` link fails with `DELEGATION_DISABLED` before any prompt and the PWC page says to turn the switch on. Paired extensions stay paired, are marked off in the list and can be unpaired |
+| On | Provider config with delegation; loopback relay on `ws://127.0.0.1:27180` (bound to 127.0.0.1 only); REMOTE starts with PWC with the loopback relay as its first relay |
+| Port | **Change Port…** accepts 1024–65535 and restarts PWC when the switch is on. Extensions keep the relay they paired with, so the wallet warns before the change that they must pair again |
+| Port taken | The relay's I/O error leaves LOCAL running; an error dialog and the PWC page name the port and tell the user to choose another. The wallet never uses a relay another program runs |
+| Pairing | **Pair Remote App** with the pasted `pwc-remote:` link (no OS link handler). The relay field starts with the loopback relay; added relays join it, and a changed list restarts REMOTE only. The call runs on a background thread |
+| Pairing errors | `INVALID_URI`, `REFUSED`, `EXPIRED`, `RELAY_UNAVAILABLE`, `DELEGATION_DISABLED`, `INVALID_RELAY` each have their own message |
+| Delegator prompt | Title **Pair Browser Extension**; the three PWC-UX-001 §7 statements (acts for websites, the wallet trusts the addresses it reports, each website still asks for permission); claimed name marked unverified; relays; six-digit code in large digits; Approve and Reject. The code stays on the PWC page after approval until the next pairing |
+| Website prompts | Permission, PSBT and message prompts for a delegated request say "A website asks…" and show the website origin, the extension's claimed name as the path ("browser extension, name not verified") and, for a private window, **Private browsing window**. Other requests keep REQ-014 prompts |
+| Paired list | Extensions show as "Browser extension, acts for websites"; selecting one lists its websites (origin, private or normal window) and selecting a website shows its grants. **Revoke Website** removes one website and its grants; the extension stays paired. Unpairing an extension warns that its websites (with their count) and their access are removed |
+| Persistence | Extension pairings, their websites and the websites' grants survive PWC and wallet restarts. LOCAL and ordinary REMOTE pairings are ended at start and stop. Websites in private windows are not kept (SDK) |
+| Snapshot | SDK `saveState()` in `<data dir>/pwc/provider-snapshot`, owner-only (as the ID salt and an unencrypted wallet file) and replaced atomically; restored with `Provider.withState`. Written after pairing, revoking, unpairing and stopping, and within one second of a Client change (the SDK has no change callback). An unreadable snapshot is renamed `provider-snapshot.unreadable-*`, PWC starts without pairings and the page says extensions must pair again. A crash within that second can restore access the Client changed meanwhile |
+
+Acceptance: tests first. Service tests: no port while off, `DELEGATION_DISABLED` without a prompt, the relay on 127.0.0.1 only, a taken port, relay lists, snapshot saving and restore. Desktop tests with the pinned `remote_peer --delegator`: the pairing prompt and code, website prompts, the website list, revoking a website, a restart, and unpairing an extension.

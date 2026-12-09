@@ -112,7 +112,7 @@ dependencies {
     implementation('com.sparrowwallet:toucan:0.9.0')
     implementation('com.jcraft:jzlib:1.1.3')
     implementation('io.github.doblon8:jzbar:0.5.0')
-    implementation('org.bitcoinpurity.pwc:pwc-provider-java:0.3.0')
+    implementation('org.bitcoinpurity.pwc:pwc-provider-java:0.4.0')
     testCompileOnly('ch.qos.logback:logback-classic:1.5.32') {
         exclude group: 'org.slf4j'
     }
