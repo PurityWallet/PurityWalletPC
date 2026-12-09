@@ -21,7 +21,7 @@
     </rowConstraints>
 
     <Form GridPane.columnIndex="0" GridPane.rowIndex="0">
-        <Fieldset inputGrow="SOMETIMES" text="Purity Wallet Connect" styleClass="wideLabelFieldSet">
+        <Fieldset inputGrow="SOMETIMES" text="Purity Wallet Connect" styleClass="pwcLabelFieldSet">
             <Field text="Enable PWC:">
                 <UnlabeledToggleSwitch fx:id="enabled" />
                 <HelpLabel helpText="Lets applications pair with PurityWallet. Applications must pair and request access again each time Purity Wallet Connect starts."/>

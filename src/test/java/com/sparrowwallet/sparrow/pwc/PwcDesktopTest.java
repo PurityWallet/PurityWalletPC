@@ -270,7 +270,7 @@ class PwcDesktopTest {
                 requestedExpiry, new GrantConstraints(100_000L, null));
         List<PwcPermissionDialog.Account> accounts = List.of(new PwcPermissionDialog.Account("a1", "Main — Deposit"), new PwcPermissionDialog.Account("a2", "Main — Account #1"));
         PwcPermissionDialog[] shown = new PwcPermissionDialog[1];
-        Boolean result = show(() -> new PwcPermissionDialog(request, "regtest", accounts, () -> false), dialog -> {
+        Boolean result = show(() -> new PwcPermissionDialog(request, "regtest", accounts, false, () -> false), dialog -> {
             shown[0] = (PwcPermissionDialog)dialog;
             List<CheckBox> boxes = checkBoxes(dialog.getDialogPane());
             boxes.stream().filter(box -> box.getText().startsWith("See balances")).findFirst().orElseThrow().setSelected(false);
@@ -295,7 +295,7 @@ class PwcDesktopTest {
     @Test
     void permissionForAnotherNetworkCanOnlyBeRejected() throws Exception {
         PermissionRequest request = new PermissionRequest(REQUESTER, List.of("wallets:read"), "mainnet", List.of(), List.of(), null, null);
-        Boolean result = show(() -> new PwcPermissionDialog(request, "regtest", List.of(), () -> false), dialog -> {
+        Boolean result = show(() -> new PwcPermissionDialog(request, "regtest", List.of(), false, () -> false), dialog -> {
             assertTrue(dialog.approveButton().isDisabled());
             assertTrue(allText(dialog.getDialogPane()).contains("You can only reject"));
             dialog.close();
@@ -332,6 +332,8 @@ class PwcDesktopTest {
         }
     }
 
+    private static final String KEPT = "This access is kept when PurityWallet restarts";
+
     private static final String[] DELEGATOR_STATEMENTS = {"This application will act for websites.",
             "The wallet will trust the website addresses it reports.", "Each website will still ask for its own permission."};
 
@@ -367,7 +369,7 @@ class PwcDesktopTest {
         Requester website = new Requester("cl-site", "Shop Helper", new PeerInfo(null, null), new RemotePeer("ab".repeat(32), List.of("ws://127.0.0.1:27180")),
                 new Delegation("https://shop.example", true, "cl-ext", "Shop Helper"));
         List<Callable<PwcPromptDialog>> dialogs = List.of(
-                () -> new PwcPermissionDialog(new PermissionRequest(website, List.of("wallets:read"), null, List.of(), List.of(), null, null), "regtest", List.of(), () -> false),
+                () -> new PwcPermissionDialog(new PermissionRequest(website, List.of("wallets:read"), null, List.of(), List.of(), null, null), "regtest", List.of(), false, () -> false),
                 () -> new PwcPsbtDialog(new PsbtSignRequest(website, "acc", "regtest", List.of(0), 1,
                         List.of(new OutputSummary("bcrt1qpaymentaddressxx", "0014", 250_000, false)), 1_000, 1_250, new byte[0]), "Main — Deposit", 500_000, () -> false),
                 () -> new PwcMessageDialog(new MessageSignRequest(website, "acc", "regtest", "bcrt1qaddress", "Hello", MessageFormat.BIP322_SIMPLE), "Main — Deposit", () -> false));
@@ -380,6 +382,7 @@ class PwcDesktopTest {
                 assertTrue(dialog.getDialogPane().getHeaderText().startsWith("A website asks"), dialog.getDialogPane().getHeaderText());
                 assertFalse(text.contains("Remote application"), text);
                 if(dialog instanceof PwcPermissionDialog) {
+                    assertTrue(text.contains("Until PWC stops") && !text.contains(KEPT), "the SDK saves no website in a private window: " + text);
                     snapshot(dialog, "pwc-delegated-permission.png");
                 }
                 dialog.close();
@@ -387,13 +390,16 @@ class PwcDesktopTest {
         }
         PermissionRequest normal = new PermissionRequest(new Requester("cl-site", "Shop", new PeerInfo(null, null), null,
                 new Delegation("https://shop.example", false, "cl-ext", "Shop Helper")), List.of("wallets:read"), null, List.of(), List.of(), null, null);
-        show(() -> new PwcPermissionDialog(normal, "regtest", List.of(), () -> false), dialog -> {
-            assertFalse(allText(dialog.getDialogPane()).contains("Private browsing window"));
+        show(() -> new PwcPermissionDialog(normal, "regtest", List.of(), true, () -> false), dialog -> {
+            String text = allText(dialog.getDialogPane());
+            assertFalse(text.contains("Private browsing window"), text);
+            assertTrue(text.contains("Until revoked") && text.contains(KEPT) && !text.contains("Until PWC stops"), text);
             dialog.close();
         });
-        show(() -> new PwcPermissionDialog(new PermissionRequest(REQUESTER, List.of("wallets:read"), null, List.of(), List.of(), null, null), "regtest", List.of(), () -> false), dialog -> {
+        show(() -> new PwcPermissionDialog(new PermissionRequest(REQUESTER, List.of("wallets:read"), null, List.of(), List.of(), null, null), "regtest", List.of(), false, () -> false), dialog -> {
             String text = allText(dialog.getDialogPane());
             assertTrue(text.contains("/usr/bin/trader (process 42)") && !text.contains("Website"), text);
+            assertTrue(text.contains("Until PWC stops") && !text.contains(KEPT), text);
             assertTrue(dialog.getDialogPane().getHeaderText().startsWith("An application asks"));
             dialog.close();
         });
@@ -451,6 +457,7 @@ class PwcDesktopTest {
                 assertTrue(text.contains("https://shop.example"), text);
                 assertTrue(text.contains("\"Remote test client\" (browser extension, name not verified)"), text);
                 assertTrue(pane.getHeaderText().startsWith("A website asks"), pane.getHeaderText());
+                assertTrue(text.contains("Until revoked") && text.contains(KEPT), "a website keeps its access across restarts: " + text);
             });
             assertEquals("completed", next.call().get("operation").get("state").asText());
             assertTrue(next.call().get("done").asBoolean());
@@ -584,6 +591,9 @@ class PwcDesktopTest {
             UnlabeledToggleSwitch extensions = (UnlabeledToggleSwitch)root.lookup("#browserEnabled");
             Label status = (Label)root.lookup("#browserStatus");
             onFx(() -> {
+                Label label = root.lookupAll(".label").stream().filter(node -> node instanceof Label l && "Allow browser extensions:".equals(l.getText()))
+                        .map(Label.class::cast).findFirst().orElseThrow();
+                assertTrue(label.getWidth() >= label.prefWidth(-1), "the switch's label is not cut off");
                 assertEquals("Off (port " + port + ")", status.getText());
                 alertAnswer = ButtonType.CANCEL;
                 extensions.setSelected(true);
@@ -617,7 +627,8 @@ class PwcDesktopTest {
                 assertTrue(pane.lookupButton(ButtonType.OK).isDisabled(), "ports below 1024 are refused");
                 editor.setText(String.valueOf(newPort));
             });
-            assertEquals(newPort, config.getPwcBrowserPort());
+            // The FX thread finishes the Change Port action after the dialog closes.
+            assertEquals(newPort, onFx(config::getPwcBrowserPort));
             assertEquals("ws://127.0.0.1:" + newPort, service.getRelayUrl());
             assertEquals("Listening at ws://127.0.0.1:" + newPort, onFx(status::getText));
         } finally {

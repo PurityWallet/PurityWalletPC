@@ -22,7 +22,9 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -70,6 +72,40 @@ class PwcServiceTest {
         } catch(ConnectException e) {
             return false;
         }
+    }
+
+    /**
+     * The local addresses of this process's listening TCP sockets as {@code /proc/net/tcp} writes them (127.0.0.1:27180 is
+     * {@code 0100007F:69EC}). Linux only: elsewhere it is empty, and the tests rely on their port checks.
+     */
+    private static Set<String> tcpListeners() throws IOException {
+        Path fds = Path.of("/proc/self/fd");
+        if(!Files.isDirectory(fds)) {
+            return Set.of();
+        }
+        Set<String> sockets = new HashSet<>();
+        try(var links = Files.list(fds)) {
+            for(Path fd : links.toList()) {
+                try {
+                    String target = Files.readSymbolicLink(fd).toString();
+                    if(target.startsWith("socket:[")) {
+                        sockets.add(target.substring(8, target.length() - 1));
+                    }
+                } catch(IOException e) {
+                    // Closed since it was listed.
+                }
+            }
+        }
+        Set<String> listeners = new HashSet<>();
+        for(String table : List.of("/proc/self/net/tcp", "/proc/self/net/tcp6")) {
+            for(String line : Files.readAllLines(Path.of(table)).stream().skip(1).toList()) {
+                String[] fields = line.strip().split("\\s+");
+                if(fields[3].equals("0A") && sockets.contains(fields[9])) {
+                    listeners.add(fields[1]);
+                }
+            }
+        }
+        return listeners;
     }
 
     private Path snapshot() {
@@ -190,8 +226,10 @@ class PwcServiceTest {
         int port = freePort();
         PwcService service = service();
         service.setBrowserExtensions(false, port);
+        Set<String> before = tcpListeners();
         service.start();
         assertEquals(PwcService.Status.RUNNING, service.getStatus(), service.getMessage());
+        assertEquals(before, tcpListeners(), "PWC opens no TCP listener");
         assertNull(service.getRelayUrl());
         assertNull(service.getBrowserMessage());
         assertEquals(List.of(), service.getRemoteRelays());
@@ -204,9 +242,15 @@ class PwcServiceTest {
         int port = freePort();
         PwcService service = service();
         service.setBrowserExtensions(true, port);
+        Set<String> before = tcpListeners();
         service.start();
         assertEquals(PwcService.Status.RUNNING, service.getStatus(), service.getMessage());
         assertEquals("ws://127.0.0.1:" + port, service.getRelayUrl());
+        if(Files.isDirectory(Path.of("/proc/self/fd"))) {
+            Set<String> added = new HashSet<>(tcpListeners());
+            added.removeAll(before);
+            assertEquals(Set.of(String.format("0100007F:%04X", port)), added, "the relay on 127.0.0.1 is the only TCP listener");
+        }
         assertNull(service.getBrowserMessage());
         assertEquals(List.of("ws://127.0.0.1:" + port), service.getRemoteRelays());
         assertTrue(accepts(InetAddress.getByName("127.0.0.1"), port));

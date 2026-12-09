@@ -205,7 +205,7 @@ public class PwcSettingsController extends SettingsDetailController {
         PairedClient client = clients.getSelectionModel().getSelectedItem();
         DelegatedPrincipal website = websites.getSelectionModel().getSelectedItem();
         String clientId = website != null ? website.clientId() : client == null ? null : client.clientId();
-        grantsOutlastPwc = client != null && client.isDelegator();
+        grantsOutlastPwc = website != null ? !website.isPrivate() : client != null && client.isDelegator();
         grants.getItems().setAll(clientId == null || service == null ? List.of()
                 : service.grants().stream().filter(grant -> grant.clientId().equals(clientId)).toList());
     }
