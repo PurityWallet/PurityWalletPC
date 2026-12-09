@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 class PwcPsbtDialog extends PwcPromptDialog {
     PwcPsbtDialog(PsbtSignRequest request, String accountName, long highFeeRate, BooleanSupplier isWithdrawn) {
         super("Sign Transaction", "An application asks you to sign a transaction", isWithdrawn);
-        addRequester(request.requester().claimedName(), request.requester().peer());
+        addRequester(request.requester());
         addNetwork(request.network());
         addDetail("From account", accountName);
 

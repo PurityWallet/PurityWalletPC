@@ -12,6 +12,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 import org.bitcoinpurity.pwc.provider.PeerInfo;
+import org.bitcoinpurity.pwc.provider.Requester;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -98,6 +99,20 @@ abstract class PwcPromptDialog extends Dialog<Boolean> {
     /** LOCAL requesters (PWC-UX-001 §2): the application as the operating system reports it, then the name it gave itself. */
     void addRequester(String claimedName, PeerInfo peer) {
         addDetail("Application", PwcText.application(peer));
+        addClaimedName(claimedName);
+    }
+
+    void addRequester(Requester requester) {
+        if(requester.remote() == null) {
+            addRequester(requester.claimedName(), requester.peer());
+        } else {
+            addDetail("Application", "Remote application");
+            addDetail("Public key", requester.remote().clientKey());
+            addClaimedName(requester.claimedName());
+        }
+    }
+
+    void addClaimedName(String claimedName) {
         addDetail("Name given by app", "\"" + claimedName + "\" (not verified)");
     }
 

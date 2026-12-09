@@ -11,7 +11,7 @@ import java.util.function.BooleanSupplier;
 class PwcMessageDialog extends PwcPromptDialog {
     PwcMessageDialog(MessageSignRequest request, String accountName, BooleanSupplier isWithdrawn) {
         super("Sign Message", "An application asks you to sign a message", isWithdrawn);
-        addRequester(request.requester().claimedName(), request.requester().peer());
+        addRequester(request.requester());
         addNetwork(request.network());
         addDetail("Account", accountName);
         addDetail("Address", request.address());

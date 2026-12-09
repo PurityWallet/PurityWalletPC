@@ -18,7 +18,7 @@ Copyright (c) 2009-2010 Satoshi Nakamoto
 Copyright (c) 2009-2022 The Bitcoin Core developers
 See THIRD-PARTY-LICENSES/BitcoinPurity-MIT.txt.
 
-The PWC Java Provider SDK (org.bitcoinpurity.pwc:pwc-provider-java 0.2.0,
+The PWC Java Provider SDK (org.bitcoinpurity.pwc:pwc-provider-java 0.3.0,
 https://github.com/BitcoinPurity/pwc-spec), including its native library,
 is MIT licensed:
 Copyright (c) 2026 Bitcoin Purity contributors

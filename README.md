@@ -11,6 +11,7 @@ Source and releases: [PurityWallet/PurityWalletPC](https://github.com/PurityWall
 ## Build and run
 
 Use Eclipse Temurin **25.0.5.1+2** (the release JDK), with `JAVA_HOME` pointing to it.
+The pinned PWC Java Provider SDK is built from the `pwc-spec` submodule. Install Rust **1.97.0** with Cargo and a native C toolchain.
 
 ```sh
 git clone --recursive https://github.com/PurityWallet/PurityWalletPC.git
@@ -31,6 +32,8 @@ On Windows use `puritywallet.bat`. Packaged executables are `puritywallet` / `pu
 ```
 
 Distributions are generated under `build/jpackage`. See [build documentation](docs/reproducible.md).
+
+To pair an app on another device, open **Settings → PWC → Pair Remote App**, paste the app's pairing link, and enter the wallet's relay URLs. After approving in PurityWallet, verify the six-digit code in the remote app. The app requests wallet access separately. Pairings and grants expire when PWC stops.
 
 CI builds Windows x64 MSI installers and macOS Apple Silicon DMGs for PRs targeting `master` and pushes to `master`; manual dispatch is also available. Download installers and SHA-256 files from each successful workflow run's **Artifacts** section in [GitHub Actions](https://github.com/PurityWallet/PurityWalletPC/actions). macOS CI apps use ad hoc signatures without Apple notarization.
 
