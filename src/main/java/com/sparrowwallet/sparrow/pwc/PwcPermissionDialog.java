@@ -51,8 +51,9 @@ class PwcPermissionDialog extends PwcPromptDialog {
     private final ComboBox<Expiry> expiry = new ComboBox<>();
     private final TextField amountLimit = new TextField();
 
-    PwcPermissionDialog(PermissionRequest request, String network, List<Account> offered, BooleanSupplier isWithdrawn) {
-        super("Allow Access", "An application asks for access to your wallet", isWithdrawn);
+    /** {@code outlastsPwc}: the grant is saved with a browser extension's pairing (REQ-021) instead of ending when PWC stops. */
+    PwcPermissionDialog(PermissionRequest request, String network, List<Account> offered, boolean outlastsPwc, BooleanSupplier isWithdrawn) {
+        super("Allow Access", asking(request.requester()) + " asks for access to your wallet", isWithdrawn);
         this.request = request;
         this.network = network;
         addRequester(request.requester());
@@ -88,7 +89,7 @@ class PwcPermissionDialog extends PwcPromptDialog {
         Instant now = Instant.now();
         Instant requested = request.expiresAt();
         DateTimeFormatter format = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM).withZone(ZoneId.systemDefault());
-        expiry.getItems().add(new Expiry(requested == null ? "Until PWC stops" : "As requested: " + format.format(requested), requested));
+        expiry.getItems().add(new Expiry(requested == null ? outlastsPwc ? "Until revoked" : "Until PWC stops" : "As requested: " + format.format(requested), requested));
         for(Map.Entry<String, Duration> option : Map.of("1 hour", Duration.ofHours(1), "1 day", Duration.ofDays(1), "30 days", Duration.ofDays(30)).entrySet()
                 .stream().sorted(Map.Entry.comparingByValue()).toList()) {
             Instant at = now.plus(option.getValue());
@@ -98,7 +99,8 @@ class PwcPermissionDialog extends PwcPromptDialog {
         }
         expiry.getSelectionModel().selectFirst();
         addDetail("Access expires", expiry);
-        note("All access ends when PurityWallet closes or PWC is turned off.");
+        note(outlastsPwc ? "This access is kept when PurityWallet restarts, until it expires, you revoke it in PWC settings or you unpair the browser extension."
+                : "All access ends when PurityWallet closes or PWC is turned off.");
 
         if(request.scopes().contains("psbt:sign") || request.scopes().contains("psbt:create")) {
             Long requestedLimit = request.constraints() == null ? null : request.constraints().maxAmountSatsPerRequest();

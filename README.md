@@ -11,7 +11,7 @@ Source and releases: [PurityWallet/PurityWalletPC](https://github.com/PurityWall
 ## Build and run
 
 Use Eclipse Temurin **25.0.5.1+2** (the release JDK), with `JAVA_HOME` pointing to it.
-The pinned PWC Java Provider SDK is built from the `pwc-spec` submodule. Install Rust **1.97.0** with Cargo and a native C toolchain.
+Gradle downloads the PWC Java Provider SDK from GitHub Packages, which requires a token even for public packages. Set `PWC_PACKAGES_USER` to your GitHub user name and `PWC_PACKAGES_TOKEN` to a token with the `read:packages` scope.
 
 ```sh
 git clone --recursive https://github.com/PurityWallet/PurityWalletPC.git
@@ -33,7 +33,11 @@ On Windows use `puritywallet.bat`. Packaged executables are `puritywallet` / `pu
 
 Distributions are generated under `build/jpackage`. See [build documentation](docs/reproducible.md).
 
-To pair an app on another device, open **Settings → PWC → Pair Remote App**, paste the app's pairing link, and enter the wallet's relay URLs. After approving in PurityWallet, verify the six-digit code in the remote app. The app requests wallet access separately. Pairings and grants expire when PWC stops.
+To pair an app on another device, open **Settings → PWC → Pair Remote App**, paste the app's pairing link, and enter the wallet's relay URLs. After approving in PurityWallet, verify the six-digit code in the remote app. The app requests wallet access separately. These pairings and grants end when PWC stops.
+
+To try PWC REMOTE from a browser without an extension, see [tools/pwc-remote-test-page](tools/pwc-remote-test-page/README.md).
+
+To let websites use the wallet through a PWC browser extension, turn on **Settings → PWC → Allow browser extensions** (off by default). PurityWallet then listens on `127.0.0.1` port 27180 (changeable) for extensions on the same computer. Paste the extension's pairing link into **Pair Remote App** and compare the six-digit code. Each website asks for its own access; manage websites under **Paired applications**. Extension pairings and website access are kept across restarts.
 
 CI builds Windows x64 MSI installers and macOS Apple Silicon DMGs for PRs targeting `master` and pushes to `master`; manual dispatch is also available. Download installers and SHA-256 files from each successful workflow run's **Artifacts** section in [GitHub Actions](https://github.com/PurityWallet/PurityWalletPC/actions). macOS CI apps use ad hoc signatures without Apple notarization.
 

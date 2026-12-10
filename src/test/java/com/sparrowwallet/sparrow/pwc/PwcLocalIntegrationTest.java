@@ -116,7 +116,9 @@ class PwcLocalIntegrationTest {
             service.start();
             assertEquals(PwcService.Status.RUNNING, service.getStatus(), service.getMessage());
             assertTrue(service.pairedClients().isEmpty());
-            assertTrue(service.grants().isEmpty());
+            // The SDK keeps an unpaired Client's grants as revoked records (Core §6), and the snapshot keeps them too.
+            assertFalse(service.grants().isEmpty());
+            assertTrue(service.grants().stream().allMatch(grant -> grant.status() == GrantStatus.REVOKED), service.grants().toString());
             assertEquals(accountId, backend.get().getIds().accountId(wallet));
             try(LocalTestClient client = LocalTestClient.connect(service.getEndpoint())) {
                 client.hello();

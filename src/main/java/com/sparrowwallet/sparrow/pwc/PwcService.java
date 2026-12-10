@@ -10,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -19,10 +20,18 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
-/** Serves the wallets open in this application over PWC LOCAL and, when requested, REMOTE. */
+/**
+ * Serves the wallets open in this application over PWC LOCAL and REMOTE. With browser extensions allowed, a loopback
+ * relay and REMOTE run with LOCAL, and Clients may pair as delegators that act for websites (REMOTE §4.6, §5.7).
+ * Delegator pairings and their websites are saved and outlast PWC; every other pairing ends when PWC stops.
+ */
 public class PwcService {
     private static final Logger log = LoggerFactory.getLogger(PwcService.class);
+
+    /** The default loopback relay port (PWC-REGISTRY-001). */
+    public static final int LOOPBACK_PORT = 27180;
 
     public enum Status { STOPPED, RUNNING, FAILED, UNAVAILABLE }
 
@@ -35,6 +44,7 @@ public class PwcService {
     private PwcWalletBackend backend;
     private Provider provider;
     private LocalServer server;
+    private LoopbackRelay loopback;
     private RemoteServer remoteServer;
     private List<String> remoteRelays = List.of();
     private Consumer<String> remotePairingCode;
@@ -43,6 +53,10 @@ public class PwcService {
     private Status status = Status.STOPPED;
     private volatile boolean running;
     private String message;
+    private boolean browserExtensions;
+    private int loopbackPort = LOOPBACK_PORT;
+    private String browserMessage;
+    private byte[] savedSnapshot;
 
     /** {@code endpointDirectory} null uses the platform's default endpoint. */
     public PwcService(PwcHost host, File dir, Path endpointDirectory, String providerId, BiFunction<PwcService, PwcWalletBackend, PromptHandler> prompts) {
@@ -83,18 +97,26 @@ public class PwcService {
             return;
         }
         message = null;
+        browserMessage = null;
+        savedSnapshot = null;
         try {
             backend = new PwcWalletBackend(host, PwcIds.load(dir));
-            Config config = Config.defaults().toBuilder().providerName(SparrowWallet.APP_NAME).providerVersion(SparrowWallet.APP_VERSION).build();
-            provider = Provider.create(backend, config, prompts.apply(this, backend));
+            Config config = Config.defaults().toBuilder().providerName(SparrowWallet.APP_NAME).providerVersion(SparrowWallet.APP_VERSION)
+                    .delegation(browserExtensions).build();
+            provider = restore(config, prompts.apply(this, backend));
             server = endpointDirectory == null ? LocalServer.start(provider, providerId) : LocalServer.start(provider, endpointDirectory, providerId);
             PwcState.retireLegacySnapshot(dir);
+            if(browserExtensions) {
+                startLoopback();
+            }
             executor = Executors.newSingleThreadScheduledExecutor(runnable -> {
                 Thread thread = new Thread(runnable, "pwc-events");
                 thread.setDaemon(true);
                 return thread;
             });
             executor.scheduleWithFixedDelay(backend::expireApprovals, 1, 1, TimeUnit.SECONDS);
+            // The SDK reports no change made by a Client (an unpairing, a revocation, a new website), so the snapshot is compared every second.
+            executor.scheduleWithFixedDelay(this::save, 1, 1, TimeUnit.SECONDS);
             Provider notified = provider;
             ScheduledExecutorService events = executor;
             forwarder = new PwcEventForwarder(backend.getIds(), host::openWalletForms, event -> {
@@ -118,12 +140,62 @@ public class PwcService {
             message = describe(e.kind(), e.path(), e.getMessage());
             log.warn(message);
             closeResources();
-        } catch(IOException | RuntimeException e) {
+        } catch(IOException | RemoteException | RuntimeException e) {
             status = Status.FAILED;
             message = "PWC could not start: " + e.getMessage();
             log.error(message, e);
             closeResources();
         }
+    }
+
+    /** The Provider of the saved snapshot, without the pairings that end with PWC. */
+    private Provider restore(Config config, PromptHandler handler) throws IOException {
+        byte[] snapshot = PwcState.loadSnapshot(dir);
+        Provider restored = null;
+        if(snapshot != null) {
+            try {
+                restored = Provider.withState(backend, config, handler, snapshot);
+            } catch(StateException e) {
+                PwcState.setAsideSnapshot(dir);
+                message = "The saved PWC pairings could not be read, so browser extensions must pair again.";
+                log.warn(message, e);
+            }
+        }
+        if(restored == null) {
+            restored = Provider.create(backend, config, handler);
+        }
+        endPairingsThatDoNotOutlastPwc(restored);
+        return restored;
+    }
+
+    /** LOCAL and ordinary REMOTE pairings last one run of PWC (REQ-014); delegators keep their websites and grants. */
+    private static void endPairingsThatDoNotOutlastPwc(Provider provider) {
+        for(PairedClient client : provider.pairedClients()) {
+            if(!client.isDelegator()) {
+                provider.unpairClient(client.clientId());
+            }
+        }
+    }
+
+    /** A port the relay cannot take leaves LOCAL running and is reported on its own. */
+    private void startLoopback() throws RemoteException {
+        try {
+            loopback = LoopbackRelay.start(loopbackPort);
+        } catch(EndpointException e) {
+            browserMessage = "Browser extensions cannot connect: PurityWallet could not listen on 127.0.0.1 port " + loopbackPort
+                    + ", which another program may be using. Choose another port. (" + e.getMessage() + ")";
+            log.warn(browserMessage);
+            return;
+        }
+        remoteRelays = List.of(loopback.url());
+        remoteServer = RemoteServer.start(provider, providerId, remoteRelays);
+        log.info("PWC loopback relay listening at " + loopback.url());
+    }
+
+    /** Takes effect at the next {@link #start()}. */
+    public synchronized void setBrowserExtensions(boolean enabled, int port) {
+        browserExtensions = enabled;
+        loopbackPort = port;
     }
 
     public synchronized void stop() {
@@ -136,13 +208,30 @@ public class PwcService {
         server.close();
         server = null;
         closeRemote();
+        closeLoopback();
 
-        // Closing the listeners leaves the pairings in the Provider's state.
-        for(PairedClient client : provider.pairedClients()) {
-            provider.unpairClient(client.clientId());
-        }
+        // Closing the listeners leaves the pairings in the Provider's state, and LOCAL connections open.
+        endPairingsThatDoNotOutlastPwc(provider);
+        save();
         closeResources();
         status = Status.STOPPED;
+    }
+
+    /** Writes the snapshot if it changed since it was last written. */
+    synchronized void save() {
+        if(provider == null) {
+            return;
+        }
+        byte[] snapshot = provider.saveState();
+        if(Arrays.equals(snapshot, savedSnapshot)) {
+            return;
+        }
+        try {
+            PwcState.saveSnapshot(dir, snapshot);
+            savedSnapshot = snapshot;
+        } catch(IOException e) {
+            log.error("Could not save the PWC pairings", e);
+        }
     }
 
     private synchronized void notifyIfRunning(Provider notified, BackendEvent event) {
@@ -161,6 +250,7 @@ public class PwcService {
             server = null;
         }
         closeRemote();
+        closeLoopback();
         if(backend != null) {
             backend.close();
             backend = null;
@@ -181,12 +271,20 @@ public class PwcService {
             if(!running || remotePairingCode != null) {
                 throw new IllegalStateException("PWC is stopped or a remote pairing is already in progress.");
             }
-            newServer = remoteServer == null;
-            if(newServer) {
-                remoteServer = RemoteServer.start(provider, providerId, requestedRelays);
-                remoteRelays = requestedRelays;
-            } else if(!remoteRelays.equals(requestedRelays)) {
-                throw new IllegalStateException("Restart PWC to change the relay list.");
+            if(loopback != null) {
+                newServer = false;
+                List<String> withLoopback = Stream.concat(Stream.of(loopback.url()), requestedRelays.stream()).distinct().toList();
+                if(!remoteRelays.equals(withLoopback)) {
+                    restartRemote(withLoopback);
+                }
+            } else {
+                newServer = remoteServer == null;
+                if(newServer) {
+                    remoteServer = RemoteServer.start(provider, providerId, requestedRelays);
+                    remoteRelays = requestedRelays;
+                } else if(!remoteRelays.equals(requestedRelays)) {
+                    throw new IllegalStateException("Restart PWC to change the relay list.");
+                }
             }
             remote = remoteServer;
             remotePairingCode = onCode;
@@ -196,6 +294,7 @@ public class PwcService {
         try {
             remote.pair(uri);
             paired = true;
+            save();
         } finally {
             synchronized(this) {
                 if(remoteServer == remote) {
@@ -206,6 +305,20 @@ public class PwcService {
                 } else {
                     remote.close();
                 }
+            }
+        }
+    }
+
+    /** One REMOTE server per Provider: the old one closes first, and comes back if the new relay list is refused. */
+    private void restartRemote(List<String> relays) throws RemoteException {
+        remoteServer.close();
+        remoteServer = null;
+        try {
+            remoteServer = RemoteServer.start(provider, providerId, relays);
+            remoteRelays = relays;
+        } finally {
+            if(remoteServer == null) {
+                remoteServer = RemoteServer.start(provider, providerId, remoteRelays);
             }
         }
     }
@@ -230,6 +343,13 @@ public class PwcService {
         remotePairingCode = null;
     }
 
+    private void closeLoopback() {
+        if(loopback != null) {
+            loopback.close();
+            loopback = null;
+        }
+    }
+
     public synchronized List<PairedClient> pairedClients() {
         return provider == null ? List.of() : provider.pairedClients();
     }
@@ -241,12 +361,28 @@ public class PwcService {
     public synchronized void revokeGrant(String grantId) {
         if(provider != null) {
             provider.revokeGrant(grantId);
+            save();
         }
     }
 
+    /** Unpairing a delegator also removes every website it acted for. */
     public synchronized void unpairClient(String clientId) {
         if(provider != null) {
             provider.unpairClient(clientId);
+            save();
+        }
+    }
+
+    /** The websites a delegator acts for. */
+    public synchronized List<DelegatedPrincipal> delegatedPrincipals(String clientId) {
+        return provider == null ? List.of() : provider.delegatedPrincipals(clientId);
+    }
+
+    /** Removes one website with its grants; its delegator stays paired. */
+    public synchronized void revokeDelegated(String clientId) {
+        if(provider != null) {
+            provider.revokeDelegated(clientId);
+            save();
         }
     }
 
@@ -265,6 +401,16 @@ public class PwcService {
 
     public synchronized Path getEndpoint() {
         return server == null ? null : server.path();
+    }
+
+    /** The loopback relay's {@code ws:} URL while browser extensions can connect; otherwise null. */
+    public synchronized String getRelayUrl() {
+        return loopback == null ? null : loopback.url();
+    }
+
+    /** Why browser extensions cannot connect although they are allowed; otherwise null. */
+    public synchronized String getBrowserMessage() {
+        return browserMessage;
     }
 
     public PwcWalletBackend getBackend() {

@@ -146,14 +146,18 @@ public class PwcPromptHandler implements PromptHandler {
                 answer(pairing::approve);
                 done.complete(null);
             }, done);
-            case RemotePairingPrompt pairing -> decide(new PwcPairingDialog(pairing.request(), () -> pairing.isWithdrawn() || backend.isClosed()), pairing, () -> {
+            case RemotePairingPrompt pairing -> decide(new PwcPairingDialog(pairing.request(), pairing.isDelegator(), () -> pairing.isWithdrawn() || backend.isClosed()), pairing, () -> {
                 service.showRemotePairingCode(PwcPairingDialog.formatCode(pairing.request().sas()));
                 answer(pairing::approve);
                 done.complete(null);
             }, done);
             case PermissionPrompt permission -> {
+                Requester requester = permission.request().requester();
+                // The SDK saves browser extensions and their websites, except websites in private windows.
+                boolean outlastsPwc = requester.delegation() != null ? !requester.delegation().isPrivate() : service.pairedClients().stream()
+                        .anyMatch(client -> client.clientId().equals(requester.clientId()) && client.isDelegator());
                 PwcPermissionDialog dialog = new PwcPermissionDialog(permission.request(), PwcWalletBackend.network(),
-                        offeredAccounts(permission.request(), backend.wallets(), backend), permission::isWithdrawn);
+                        offeredAccounts(permission.request(), backend.wallets(), backend), outlastsPwc, permission::isWithdrawn);
                 decide(dialog, permission, () -> {
                     answer(() -> permission.grant(dialog.choice()));
                     done.complete(null);

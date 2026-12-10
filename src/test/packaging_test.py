@@ -7,7 +7,19 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
+PWC_TOKEN = "PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}"
+PWC_USER = "PWC_PACKAGES_USER: ${{ github.actor }}"
+
 class PackagingTest(unittest.TestCase):
+    def assert_only_pwc_packages_secret(self, workflow):
+        """The read-only GitHub Packages token for the PWC SDK is the only secret a workflow may use (REQ-022)."""
+        self.assertIn(PWC_TOKEN, workflow)
+        self.assertIn(PWC_USER, workflow)
+        self.assertNotIn("secrets.", workflow.replace("secrets.PWC_PACKAGES_TOKEN", ""))
+        for line in workflow.splitlines():
+            if "PWC_PACKAGES_TOKEN:" in line:
+                self.assertEqual(10, len(line) - len(line.lstrip(" ")), "the token is passed to individual steps only: " + line)
+
     def test_release_version(self):
         build = (ROOT / "build.gradle").read_text()
         self.assertIn("version = '1.2.1'", build)
@@ -73,7 +85,7 @@ class PackagingTest(unittest.TestCase):
         self.assertIn("  workflow_dispatch:", workflow)
         self.assertIn("  contents: read", workflow)
         self.assertNotIn("pull_request_target", workflow)
-        self.assertNotIn("secrets.", workflow)
+        self.assert_only_pwc_packages_secret(workflow)
 
     def test_ci_tests_include_desktop_and_isolated_data(self):
         workflow = (ROOT / ".github/workflows/ci.yaml").read_text()
@@ -123,26 +135,30 @@ class PackagingTest(unittest.TestCase):
         self.assertEqual(1, workflow.count("contents: write"))
         self.assertIn('gh release upload "$RELEASE_TAG" "${missing[@]}"', workflow)
 
-    def test_every_dependency_workflow_can_build_the_pwc_sdk(self):
-        action = "uses: ./.github/actions/setup-pwc-build"
-        for name, count in [("ci.yaml", 3), ("package.yaml", 2)]:
-            workflow = (ROOT / ".github/workflows" / name).read_text()
-            self.assertEqual(count, workflow.count(action))
-            self.assertNotIn("secrets.", workflow)
-        workflow = (ROOT / ".github/workflows/dependency-verification.yaml").read_text()
-        self.assertIn("uses: ./.github/actions/update-gradle-verification", workflow)
-        self.assertNotIn("secrets.", workflow)
-        self.assertIn(action, (ROOT / ".github/actions/update-gradle-verification/action.yaml").read_text())
-        setup = (ROOT / ".github/actions/setup-pwc-build/action.yaml").read_text()
-        self.assertIn("toolchain: '1.97.0'", setup)
-        self.assertIn("rustc_executable=$(rustup which --toolchain 1.97.0 rustc)", setup)
-        self.assertIn('echo "RUSTC=$rustc_executable" >> "$GITHUB_ENV"', setup)
+    def test_every_dependency_workflow_can_download_the_pwc_sdk(self):
+        for name in ["package.yaml", "dependency-verification.yaml"]:
+            self.assert_only_pwc_packages_secret((ROOT / ".github/workflows" / name).read_text())
+
+    def test_no_workflow_builds_the_pwc_sdk(self):
+        """REQ-022: the wallet uses the SDK's published jar and builds no Rust."""
+        self.assertFalse((ROOT / ".github/actions/setup-pwc-build").exists())
+        for path in list((ROOT / ".github/workflows").glob("*.yaml")) + list((ROOT / ".github/actions").glob("*/action.yaml")):
+            text = path.read_text()
+            self.assertNotIn("setup-pwc-build", text, path.name)
+            self.assertNotIn("rust-toolchain", text, path.name)
 
     def test_pwc_sdk_dependency_and_native_library_packaging(self):
         build = (ROOT / "build.gradle").read_text()
-        self.assertIn("url = https://github.com/BitcoinPurity/pwc-spec.git", (ROOT / ".gitmodules").read_text())
-        self.assertIn("includeBuild('pwc-spec/pwc-provider-java')", (ROOT / "settings.gradle").read_text())
-        self.assertIn("implementation('org.bitcoinpurity.pwc:pwc-provider-java:0.3.0')", build)
+        self.assertNotIn("pwc-spec", (ROOT / ".gitmodules").read_text())
+        self.assertFalse((ROOT / "pwc-spec").exists())
+        self.assertNotIn("includeBuild", (ROOT / "settings.gradle").read_text())
+        self.assertIn("url = uri('https://maven.pkg.github.com/BitcoinPurity/pwc-spec')", build)
+        self.assertIn("includeGroup 'org.bitcoinpurity.pwc'", build)
+        self.assertIn("System.getenv('PWC_PACKAGES_TOKEN')", build)
+        self.assertIn("implementation('org.bitcoinpurity.pwc:pwc-provider-java:0.4.0')", build)
+        self.assertNotIn("remotePeer", build)
+        verification = (ROOT / "gradle/verification-metadata.xml").read_text()
+        self.assertIn('<component group="org.bitcoinpurity.pwc" name="pwc-provider-java" version="0.4.0">', verification)
         self.assertEqual(2, build.count('"--enable-native-access=org.bitcoinpurity.pwc.provider"'))
         self.assertIn("glob:/org.bitcoinpurity.pwc.provider/org/bitcoinpurity/pwc/provider/native/**", build)
         self.assertIn("'pwc-provider-java-'   : \"org/bitcoinpurity/pwc/provider/native/${pwcPlatform}/*\"", build)
@@ -294,6 +310,29 @@ class BrandingTest(unittest.TestCase):
         self.assertTrue({(16, 16), (32, 32), (128, 128), (256, 256), (512, 512), (1024, 1024)} <= sizes)
 
 class DocumentationTest(unittest.TestCase):
+    def test_pwc_remote_test_page(self):
+        """REQ-023: a page that pairs with the wallet over REMOTE directly, through a relay that accepts web pages."""
+        tool = ROOT / "tools/pwc-remote-test-page"
+        for name in ["index.html", "app.js", "pwc-client.js", "relay.mjs", "package.json", "package-lock.json", "README.md", "LICENSE-THIRD-PARTY.txt"]:
+            self.assertTrue((tool / name).is_file(), name)
+        self.assertIn('value="ws://127.0.0.1:7777"', (tool / "index.html").read_text())
+        self.assertNotIn("27180", (tool / "app.js").read_text())
+        relay = (tool / "relay.mjs").read_text()
+        self.assertIn('host: "127.0.0.1"', relay)
+        self.assertIn('"ws": "8.18.3"', (tool / "package.json").read_text())
+        readme = (tool / "README.md").read_text()
+        self.assertIn("pwc-spec", readme)
+        self.assertIn("015a81e", readme)
+        self.assertNotRegex(readme, r"[\u3400-\u9fff]")
+        for name in ["index.html", "app.js", "relay.mjs"]:
+            self.assertNotRegex((tool / name).read_text(), r"[\u3400-\u9fff]", name)
+        notices = (tool / "LICENSE-THIRD-PARTY.txt").read_text()
+        self.assertIn("Bitcoin Purity contributors", notices)
+        self.assertIn("Paul Miller", notices)
+        ignored = (ROOT / ".gitignore").read_text().splitlines()
+        self.assertIn("node_modules/", ignored)
+        self.assertIn(".DS_Store", ignored)
+
     def test_project_documentation_is_english(self):
         paths = list((ROOT / "docs").rglob("*.md")) + list((ROOT / "input").rglob("*.md"))
         paths += list(ROOT.glob("*.md"))

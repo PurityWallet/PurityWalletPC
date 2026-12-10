@@ -11,6 +11,7 @@ import javafx.scene.control.*;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
+import org.bitcoinpurity.pwc.provider.Delegation;
 import org.bitcoinpurity.pwc.provider.PeerInfo;
 import org.bitcoinpurity.pwc.provider.Requester;
 
@@ -102,8 +103,28 @@ abstract class PwcPromptDialog extends Dialog<Boolean> {
         addClaimedName(claimedName);
     }
 
+    /** "A website" for a request a browser extension forwarded, otherwise "An application". */
+    static String asking(Requester requester) {
+        return requester.delegation() == null ? "An application" : "A website";
+    }
+
+    /**
+     * REMOTE §6.2 and PWC-UX-001 §2: a website is named by the origin its browser extension reports, and the extension's
+     * claimed name is the path the request took.
+     */
     void addRequester(Requester requester) {
-        if(requester.remote() == null) {
+        Delegation delegation = requester.delegation();
+        if(delegation != null) {
+            Label origin = new Label(delegation.origin());
+            origin.setStyle("-fx-font-weight: bold");
+            addDetail("Website", origin);
+            addDetail("Via", "\"" + delegation.viaName() + "\" (browser extension, name not verified)");
+            if(delegation.isPrivate()) {
+                Label window = new Label("Private browsing window");
+                window.setStyle("-fx-font-weight: bold");
+                addDetail("Window", window);
+            }
+        } else if(requester.remote() == null) {
             addRequester(requester.claimedName(), requester.peer());
         } else {
             addDetail("Application", "Remote application");

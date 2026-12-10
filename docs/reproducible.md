@@ -47,7 +47,7 @@ sdk env
 
 ### Other requirements
 
-Install Rust **1.97.0** with Cargo and the host C compiler and linker. Gradle builds the PWC SDK from the pinned `pwc-spec` submodule and uses its Cargo lockfile for the JNI library. Set `CARGO` to the absolute Cargo executable if Gradle cannot find Cargo on `PATH`.
+Gradle downloads the PWC SDK jar from GitHub Packages and checks it against `gradle/verification-metadata.xml`. Set `PWC_PACKAGES_USER` to your GitHub user name and `PWC_PACKAGES_TOKEN` to a token with the `read:packages` scope.
 
 Other packages may also be necessary to build depending on the platform. On Debian/Ubuntu systems:
 ```shell

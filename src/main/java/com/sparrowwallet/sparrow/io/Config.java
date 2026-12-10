@@ -58,6 +58,9 @@ public class Config {
     private boolean preventSleep = false;
     private boolean verifyTransactions = true;
     private boolean pwcEnabled = true;
+    private boolean pwcBrowserEnabled = false;
+    private int pwcBrowserPort = 27180;
+    private boolean pwcBrowserConfirmed = false;
     private Boolean connectToBroadcast;
     private Boolean connectToResolve;
     private Boolean suggestSendToMany;
@@ -391,6 +394,33 @@ public class Config {
 
     public void setPwcEnabled(boolean pwcEnabled) {
         this.pwcEnabled = pwcEnabled;
+        flush();
+    }
+
+    public boolean isPwcBrowserEnabled() {
+        return pwcBrowserEnabled;
+    }
+
+    public void setPwcBrowserEnabled(boolean pwcBrowserEnabled) {
+        this.pwcBrowserEnabled = pwcBrowserEnabled;
+        flush();
+    }
+
+    public int getPwcBrowserPort() {
+        return pwcBrowserPort;
+    }
+
+    public void setPwcBrowserPort(int pwcBrowserPort) {
+        this.pwcBrowserPort = pwcBrowserPort;
+        flush();
+    }
+
+    public boolean isPwcBrowserConfirmed() {
+        return pwcBrowserConfirmed;
+    }
+
+    public void setPwcBrowserConfirmed(boolean pwcBrowserConfirmed) {
+        this.pwcBrowserConfirmed = pwcBrowserConfirmed;
         flush();
     }
 

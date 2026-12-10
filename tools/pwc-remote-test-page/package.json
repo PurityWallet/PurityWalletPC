@@ -1,0 +1,12 @@
+{
+  "name": "pwc-remote-test-page",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "relay": "node relay.mjs",
+    "page": "python3 -m http.server 8000 --bind 127.0.0.1"
+  },
+  "dependencies": {
+    "ws": "8.18.3"
+  }
+}
