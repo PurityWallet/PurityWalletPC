@@ -39,3 +39,4 @@ The released base task numbers 001–004 are retained; the mobile donation and i
 - [TASK-030: Write the log to the configured home when -l and -d are combined](TASK-030.md)
 - [TASK-031: Run the checkpoint gate before packaging](TASK-031.md)
 - [TASK-032: Connect browser extensions through REMOTE](TASK-032.md)
+- [TASK-033: Use the SDK's published jar](TASK-033.md)

@@ -35,7 +35,6 @@ jobs:
           distribution: temurin
           java-version: '25.0.5+100000002.0.LTS' # Adoptium SemVer for 25.0.5.1+2
           token: ''
-      - uses: ./.github/actions/setup-pwc-build
       - name: Install desktop test runtime
         run: |
           sudo apt-get update
@@ -46,6 +45,9 @@ jobs:
         run: python3 src/test/packaging_test.py
       - name: Run regression and desktop tests
         run: xvfb-run --auto-servernum ./gradlew :test :desktopTest :jacocoTestReport --console=plain
+        env:
+          PWC_PACKAGES_USER: ${{ github.actor }}
+          PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}
       - name: Upload test results and desktop renders
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -83,7 +85,6 @@ jobs:
           java-version: '25.0.5+100000002.0.LTS' # Adoptium SemVer for 25.0.5.1+2
           architecture: x64
           token: ''
-      - uses: ./.github/actions/setup-pwc-build
       - name: Check Windows packaging tools and release metadata
         run: |
           # GitHub runners set WIX for each step; Buildkite's runtime does not pass the agent's variable through
@@ -99,6 +100,9 @@ jobs:
           python src/test/packaging_test.py
       - name: Test and build Windows MSI
         run: ./gradlew :test :jacocoTestReport :jpackage --console=plain
+        env:
+          PWC_PACKAGES_USER: ${{ github.actor }}
+          PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}
       - name: Prepare versioned Windows installer
         run: |
           $msis = @(Get-ChildItem build/jpackage -Filter *.msi)
@@ -216,7 +220,6 @@ jobs:
           distribution: temurin
           java-version: '25.0.5+100000002.0.LTS' # Adoptium SemVer for 25.0.5.1+2
           token: ''
-      - uses: ./.github/actions/setup-pwc-build
       - name: Check packaging and release metadata
         run: |
           release_version=$(sed -n "s/^version = '\(.*\)'$/\1/p" build.gradle)
@@ -225,6 +228,9 @@ jobs:
           python3 src/test/packaging_test.py
       - name: Test and build macOS app
         run: ./gradlew :test :jacocoTestReport :jpackage --console=plain
+        env:
+          PWC_PACKAGES_USER: ${{ github.actor }}
+          PWC_PACKAGES_TOKEN: ${{ secrets.PWC_PACKAGES_TOKEN }}
       - name: Create DMG and SHA-256
         run: |
           app=build/jpackage/puritywallet.app

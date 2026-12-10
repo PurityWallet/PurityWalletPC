@@ -16,7 +16,7 @@ The application reports version `1.2.0`, including in its local Electrum adapter
 
 The launcher uses the Eclipse Temurin `25.0.5.1+2` runtime bundled with the distribution.
 
-Automatic PR CI uses contents:read permission. Gradle builds the PWC SDK from its public, pinned Git submodule. CI uploads test reports, JaCoCo reports of the `:test` suite, and unsigned Windows installers with SHA-256 files as build artifacts. Package workflow runs the live network checkpoint acceptance check before packaging.
+Automatic PR CI uses contents:read permission. Workflows that resolve dependencies pass the read-only repository secret `PWC_PACKAGES_TOKEN` (with the actor as user name) to Gradle, at step level, to download the PWC SDK from GitHub Packages. CI uploads test reports, JaCoCo reports of the `:test` suite, and unsigned Windows installers with SHA-256 files as build artifacts. Package workflow runs the live network checkpoint acceptance check before packaging.
 
 macOS CI adds a `PurityWallet-<version>-macos-arm64` artifact containing a DMG and a SHA-256 file. The app is ad hoc signed without notarization. The workflow has contents:read permission and no Apple secrets; runtime interfaces remain unchanged.
 
@@ -26,7 +26,7 @@ All GitHub packaging workflows must operate without signing private keys, certif
 Mainnet uses read-only `GET https://mempool.space/api/tx/{txid}` and `/tx/{txid}/outspends`; Purity signet uses the corresponding paths under `https://mempool.space/signet/api`. The service captures the network-specific base URL when creating its task, with no cross-network fallback. The transaction must identify the requested txid; each checked vout must supply an integer value, hexadecimal scriptpubkey and boolean spent state. Only transaction HTTP 404 means absent; timeouts, other HTTP failures, missing metadata and malformed bodies mean unknown. Requests use the configured proxy, a 10-second request timeout, at most four concurrent transaction groups and no persistent response cache. Only txids are sent; no addresses, keys, PSBTs or signed transactions are submitted. Offline mode, regtest and unsupported testnets make no legacy requests. This service provides advisory replay information and does not replace Purity verification.
 
 ## PWC provider (REQ-014)
-- PWC Core v0.2.1 runs over LOCAL v0.2.0 (`pwc-local/1`) and REMOTE v0.2.0. The SDK's API contract defines capabilities, limits, method semantics and error codes. Gradle builds `org.bitcoinpurity.pwc:pwc-provider-java:0.4.0` from the pinned `pwc-spec` submodule.
+- PWC Core v0.2.1 runs over LOCAL v0.2.0 (`pwc-local/1`) and REMOTE v0.2.0. The SDK's API contract defines capabilities, limits, method semantics and error codes. Gradle resolves the published `org.bitcoinpurity.pwc:pwc-provider-java:0.4.0` from GitHub Packages.
 - Provider id and endpoint: `puritywallet`, `puritywallet-signet` or `puritywallet-regtest`, giving `<endpoint directory>/<id>.sock` on macOS and Linux and `\\.\pipe\pwc-<sid>-<id>` on Windows.
 - Account methods:
 

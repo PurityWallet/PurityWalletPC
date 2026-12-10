@@ -27,6 +27,16 @@ version = '1.2.1'
 
 repositories {
     mavenCentral()
+    maven {
+        url = uri('https://maven.pkg.github.com/BitcoinPurity/pwc-spec')
+        credentials {
+            username = System.getenv('PWC_PACKAGES_USER')
+            password = System.getenv('PWC_PACKAGES_TOKEN')
+        }
+        content {
+            includeGroup 'org.bitcoinpurity.pwc'
+        }
+    }
 }
 
 tasks.withType(AbstractArchiveTask).configureEach {
@@ -180,10 +190,6 @@ tasks.register('desktopTest', Test) {
     forkEvery = 1
     useJUnitPlatform()
     jvmArgs = ["--enable-native-access=ALL-UNNAMED"]
-    dependsOn gradle.includedBuild('pwc-provider-java').task(':cargoBuildPeer')
-    def remotePeer = file("pwc-spec/pwc-provider/target/debug/examples/remote_peer${os.windows ? '.exe' : ''}")
-    inputs.file(remotePeer)
-    systemProperty 'pwc.remotePeer', remotePeer.absolutePath
     systemProperty 'purity.ui.tests', 'true'
     jacoco.enabled = false
     systemProperty 'puritywallet.home', layout.buildDirectory.dir('desktop-test-home').get().asFile.absolutePath

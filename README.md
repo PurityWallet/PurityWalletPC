@@ -11,7 +11,7 @@ Source and releases: [PurityWallet/PurityWalletPC](https://github.com/PurityWall
 ## Build and run
 
 Use Eclipse Temurin **25.0.5.1+2** (the release JDK), with `JAVA_HOME` pointing to it.
-The pinned PWC Java Provider SDK is built from the `pwc-spec` submodule. Install Rust **1.97.0** with Cargo and a native C toolchain.
+Gradle downloads the PWC Java Provider SDK from GitHub Packages, which requires a token even for public packages. Set `PWC_PACKAGES_USER` to your GitHub user name and `PWC_PACKAGES_TOKEN` to a token with the `read:packages` scope.
 
 ```sh
 git clone --recursive https://github.com/PurityWallet/PurityWalletPC.git

@@ -58,7 +58,7 @@ On mainnet and Purity signet, check every UTXO against the corresponding legacy 
 Produce a distinguishable 1.1.1 build of the signet fix by changing only application and package version metadata. Preserve wallet behavior, network validation, dependencies and signing policy. Record the new DMG checksum for a normal Chrome download comparison; a different binary hash is not evidence of Google review approval or a cleared download verdict.
 
 ## REQ-014: PWC provider — adopted
-Make the desktop edition a Purity Wallet Connect (PWC) Provider over the LOCAL and REMOTE transports using the PWC Java Provider SDK `org.bitcoinpurity.pwc:pwc-provider-java` (0.4.0 since REQ-021) (MIT), which Gradle builds from the pinned `pwc-spec` submodule. The SDK's Rust Provider owns the protocol, pairing, authentication, authorization, rate limits and Operation state; this project supplies the wallet backend, the approval prompts, lifecycle, settings, packaging and CI. Do not modify the SDK, pwc-spec, drongo or lark.
+Make the desktop edition a Purity Wallet Connect (PWC) Provider over the LOCAL and REMOTE transports using the PWC Java Provider SDK `org.bitcoinpurity.pwc:pwc-provider-java` (0.4.0 since REQ-021) (MIT), the jar the SDK publishes to GitHub Packages (REQ-022). The SDK's Rust Provider owns the protocol, pairing, authentication, authorization, rate limits and Operation state; this project supplies the wallet backend, the approval prompts, lifecycle, settings, packaging and CI. Do not modify the SDK, pwc-spec, drongo or lark.
 - The service is enabled by default and runs in desktop mode only. A PWC page in Settings holds the switch, the endpoint status, paired applications and their grants, with revoke and unpair actions.
 - Provider ids: `puritywallet` on mainnet, `puritywallet-signet` on signet and `puritywallet-regtest` on regtest, so instances of different networks can run at the same time.
 - Only open wallets are exposed. A wallet file is one PWC wallet; the master wallet and each non-nested child wallet are its accounts. Wallet and account ids are an HMAC-SHA256 of the wallet's output descriptor under a random per-installation salt, so they survive restarts and renames without a mapping file and reveal no wallet data.
@@ -70,7 +70,7 @@ Make the desktop edition a Purity Wallet Connect (PWC) Provider over the LOCAL a
 - Remote applications pair through Settings → PWC → Pair Remote App: the user pastes the app's `pwc-remote:` link and the wallet's relay URLs, approves in the wallet, and compares the six-digit code in the remote app.
 - LOCAL and ordinary REMOTE pairings and their grants live only in the running PWC service. When the wallet restarts or PWC is turned off and on, these applications must pair and request access again. Browser extension pairings outlast PWC (REQ-021). Keep the owner-only account ID salt under the network data directory so wallet and account IDs remain stable.
 - The SDK ships native libraries for linux-x86_64, linux-aarch64, macos-aarch64 and windows-x86_64. On Intel Macs PWC is unavailable and reported as such; the rest of the application is unaffected. CI builds no Intel DMG (REQ-015). Packages load the native library from the runtime `lib` directory, not from a temporary copy.
-- CI builds the SDK from the pinned submodule with Rust 1.97.0 and uses no repository secret for it.
+- CI downloads the SDK with the read-only repository secret `PWC_PACKAGES_TOKEN`; it is not a signing or notarization credential. Dependency verification records the published checksums without relaxing the verification policy.
 - Acceptance uses regtest and test wallets only; no real transaction is signed or broadcast.
 
 ## REQ-015: Single CI workflow — adopted
@@ -112,7 +112,7 @@ Help > Show Log File opens `puritywallet.log`, the file that the logback `FILE` 
 
 ## REQ-020: Checkpoint gate before packaging — adopted
 Run `./gradlew :verifyCheckpoint` in the Package workflow before any package is built.
-- The check runs once, in its own `verify-checkpoint` job on `ubuntu-22.04`, with the pinned Temurin and Rust toolchains.
+- The check runs once, in its own `verify-checkpoint` job on `ubuntu-22.04`, with the pinned Temurin release.
 - Every packaging job waits for it, so the workflow builds no package when the compiled in checkpoints or the live mainnet and signet header checks fail.
 - PR CI (`ci.yaml`) is unchanged. The check depends on the live Electrum servers and the chain tip, which a pull request does not change.
 - When a GitHub release is published, build the Windows x64 MSI and Apple Silicon DMG from its tagged commit. Require the tag and package version to match. After both builds pass, attach the installers and their SHA-256 files to that release.
@@ -129,4 +129,13 @@ Let web pages use PurityWallet through a PWC browser extension. The extension is
 - Browser extension pairings, their websites and the websites' grants outlast PWC and wallet restarts, so extensions do not pair again; LOCAL and ordinary REMOTE pairings still end when PWC stops. Turning browser extensions off keeps extension pairings, which cannot act for websites until it is turned on again. Websites in private windows are not kept (SDK behaviour).
 - The SDK snapshot is stored as `<data dir>/pwc/provider-snapshot`, owner-only like the ID salt and replaced in one step. It is written after a pairing, a revocation or an unpairing in the wallet, when PWC stops, and within one second of a change a Client makes, because the SDK reports none. A snapshot the SDK cannot read is set aside and PWC starts without pairings. The snapshot holds pairing secrets and transport private keys; it has the protection of an unencrypted wallet file, not a wallet password, because PWC starts before any wallet is unlocked.
 - The wallet configures no public relay; relays the user enters in Pair Remote App work as in REQ-014.
-- Acceptance: tests first. The `remote_peer --delegator` example of the pinned pwc-spec checks pairing, the prompts, the website list, revocation, a restart and unpairing end to end; a service test checks that no TCP port is open while the switch is off.
+- Acceptance: tests first. The `remote_peer --delegator` example of the pinned pwc-spec checked pairing, the prompts, the website list, revocation, a restart and unpairing end to end until REQ-022 removed the submodule; a service test checks that no TCP port is open while the switch is off.
+
+## REQ-022: Use the SDK's published jar — adopted
+The wallet uses the PWC Java Provider SDK jar that pwc-spec builds and publishes; it does not build the SDK itself. On macOS 27 a library the wallet built from the submodule with Rust 1.97.0 failed to load ("mis-aligned LINKEDIT string pool"), while the published 0.4.0 jar's library loads.
+- Gradle resolves `org.bitcoinpurity.pwc:pwc-provider-java:0.4.0` from `https://maven.pkg.github.com/BitcoinPurity/pwc-spec`, for that group only, with `PWC_PACKAGES_USER` and `PWC_PACKAGES_TOKEN` from the environment. Every workflow step that runs Gradle gets the read-only `PWC_PACKAGES_TOKEN` secret; no other secret is added.
+- `gradle/verification-metadata.xml` records the SHA-512 of the published jar and its Gradle module file.
+- The `pwc-spec` submodule, the composite build and the Rust toolchain setup are removed. No workflow installs Rust.
+- Packaging is unchanged: jlink leaves out the jar's native libraries and the packages load the library from the runtime `lib` directory.
+- The desktop tests that drove the SDK's `remote_peer` example are removed with the submodule: pairing a remote application through the settings page, and the browser extension end-to-end test. The service, prompt and settings tests remain.
+- Acceptance: tests first. The packaging checks require the registry, the token on the Gradle steps, the checksums and no submodule or Rust setup; regression and desktop tests and the packaged image pass with the published jar.

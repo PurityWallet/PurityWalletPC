@@ -121,7 +121,7 @@ Prompts follow PWC-UX-001: pairing shows the peer process and the six-digit code
 | `windows-installer` | `windows-2022` | Regression tests, MSI build, silent installation, installed version and PWC native library |
 | `macos-dmg` | `macos-15` | Regression tests, Apple Silicon app and DMG, mounted-image checks, ad hoc signature and PWC native library |
 
-The workflows build the pinned PWC SDK submodule with Rust 1.97.0. CI jobs can run on self-hosted Buildkite agents without a workflow token. The `actions/setup-java` steps use an empty `token` input. Apple Silicon DMGs are built in CI, and the manual Package workflow also builds Intel DMGs.
+Workflow steps that run Gradle receive the read-only `PWC_PACKAGES_TOKEN` secret to download the PWC SDK (REQ-022). CI jobs can run on self-hosted Buildkite agents without a workflow token. The `actions/setup-java` steps use an empty `token` input. Apple Silicon DMGs are built in CI, and the manual Package workflow also builds Intel DMGs.
 
 ## REQ-016: Test coverage reports in CI — adopted
 
@@ -141,7 +141,7 @@ The PWC Java Provider SDK calls the wallet backend serially and releases its sta
 
 | Item | Specification |
 |---|---|
-| SDK | `org.bitcoinpurity.pwc:pwc-provider-java:0.4.0` from the pinned `pwc-spec` submodule. `local.hello` reports the REQ-014 provider id. |
+| SDK | `org.bitcoinpurity.pwc:pwc-provider-java:0.4.0`, the published jar from GitHub Packages (REQ-022). `local.hello` reports the REQ-014 provider id. |
 | Wallet data | Read from an immutable view of the open wallets and the connection, republished by the JavaFX thread after wallet and connection events; no backend method touches JavaFX objects or live wallet models |
 | New addresses | Chosen from the view, never handed out twice in a session; the label and gap limit are applied to the wallet on the JavaFX thread without waiting |
 | User interaction | Only in the prompt flow, after the user approves and before the prompt is answered: replay acknowledgement, password, device confirmation |
@@ -188,7 +188,7 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 | Item | Specification |
 |---|---|
 | Workflow | `.github/workflows/package.yaml` runs on manual dispatch or when a GitHub release is published |
-| Gate | The `verify-checkpoint` job runs `./gradlew :verifyCheckpoint` on `ubuntu-22.04` with the pinned Temurin and Rust toolchains |
+| Gate | The `verify-checkpoint` job runs `./gradlew :verifyCheckpoint` on `ubuntu-22.04` with the pinned Temurin release |
 | Packaging | The `build` matrix job `needs: verify-checkpoint`; no package is built when the gate fails |
 | Release assets | Match the published tag to the application package version. Build only the Windows x64 MSI and Apple Silicon DMG, then attach both installers and their SHA-256 files to the release after both builds pass |
 | PR CI | Unchanged; `ci.yaml` keeps its three jobs and does not contact the live Electrum servers |
@@ -212,4 +212,18 @@ Web pages use PurityWallet through a PWC browser extension in bridge mode (PWC-T
 | Persistence | Extension pairings, their websites and the websites' grants survive PWC and wallet restarts. LOCAL and ordinary REMOTE pairings are ended at start and stop; their grants stay in the SDK state as revoked records (Core §6 lets a Provider retain them) and are not shown. Websites in private windows are not kept (SDK) |
 | Snapshot | SDK `saveState()` in `<data dir>/pwc/provider-snapshot`, owner-only (as the ID salt and an unencrypted wallet file) and replaced atomically; restored with `Provider.withState`. Written after pairing, revoking, unpairing and stopping, and within one second of a Client change (the SDK has no change callback). An unreadable snapshot is renamed `provider-snapshot.unreadable-*`, PWC starts without pairings and the page says extensions must pair again. A crash within that second can restore access the Client changed meanwhile |
 
-Acceptance: tests first. Service tests: no port while off, `DELEGATION_DISABLED` without a prompt, the relay on 127.0.0.1 only, a taken port, relay lists, snapshot saving and restore. Desktop tests with the pinned `remote_peer --delegator`: the pairing prompt and code, website prompts, the website list, revoking a website, a restart, and unpairing an extension.
+Acceptance: tests first. Service tests: no port while off, `DELEGATION_DISABLED` without a prompt, the relay on 127.0.0.1 only, a taken port, relay lists, snapshot saving and restore. Desktop tests check the delegator pairing prompt, website prompts and the browser switch; the `remote_peer --delegator` end-to-end test was removed with the submodule (REQ-022).
+
+## REQ-022: Use the SDK's published jar — adopted
+
+The wallet depends on the jar pwc-spec publishes instead of building the SDK.
+
+| Item | Specification |
+|---|---|
+| Repository | `https://maven.pkg.github.com/BitcoinPurity/pwc-spec`, group `org.bitcoinpurity.pwc` only; credentials from `PWC_PACKAGES_USER` and `PWC_PACKAGES_TOKEN` |
+| CI | Each Gradle step of `ci.yaml`, `package.yaml` and `dependency-verification.yaml` gets `PWC_PACKAGES_USER: ${{ github.actor }}` and the `PWC_PACKAGES_TOKEN` secret at step level; no Rust toolchain is installed |
+| Verification | SHA-512 of `pwc-provider-java-0.4.0.jar` and `.module` in `gradle/verification-metadata.xml` |
+| Removed | The `pwc-spec` submodule, `includeBuild`, `.github/actions/setup-pwc-build` and the desktop tests that ran `remote_peer` |
+| Packaging | Unchanged: the jar's library for the build platform goes to the runtime `lib` directory |
+
+Acceptance: tests first. Packaging checks, regression tests, desktop tests and `:jpackageImage` pass with the published jar.

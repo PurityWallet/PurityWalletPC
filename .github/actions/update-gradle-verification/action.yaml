@@ -73,8 +73,6 @@ runs:
         distribution: temurin
         java-version: '25.0.5+100000002.0.LTS' # Adoptium SemVer for 25.0.5.1+2
 
-    - uses: ./.github/actions/setup-pwc-build
-
     - name: Cache Gradle wrapper distribution
       if: ${{ inputs.cache-gradle-wrapper-distribution == 'true' }}
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -3,8 +3,3 @@ rootProject.name = 'puritywallet'
 include 'drongo'
 include 'lark'
 
-if(!file('pwc-spec/pwc-provider-java/settings.gradle.kts').isFile()) {
-    throw new GradleException('Initialize the PWC SDK checkout with git submodule update --init --recursive.')
-}
-includeBuild('pwc-spec/pwc-provider-java')
-
