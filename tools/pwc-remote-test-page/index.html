@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PWC REMOTE test page</title>
+<style>
+  body { font: 14px/1.5 -apple-system, "Segoe UI", sans-serif; margin: 24px; max-width: 980px; }
+  fieldset { margin: 0 0 16px; border: 1px solid #ccc; border-radius: 6px; }
+  legend { font-weight: 600; }
+  input[type=text], select, textarea { font: inherit; padding: 3px 6px; }
+  textarea { width: 100%; box-sizing: border-box; }
+  button { font: inherit; margin: 2px 4px 2px 0; }
+  .uri { font-family: ui-monospace, monospace; word-break: break-all; background: #f4f4f4; padding: 6px; }
+  .sas { font: 700 32px ui-monospace, monospace; letter-spacing: 4px; }
+  #log { font: 12px ui-monospace, monospace; white-space: pre-wrap; background: #111; color: #ddd; padding: 8px;
+         height: 360px; overflow: auto; border-radius: 6px; }
+  .hidden { display: none; }
+  .muted { color: #666; }
+</style>
+</head>
+<body>
+<h1>PWC REMOTE test page</h1>
+<p class="muted">This page pairs with the wallet as a REMOTE Client itself, without a browser extension. The wallet shows the name this page claims, marked unverified.<br>The wallet's loopback relay refuses web pages (REMOTE §5.7), so the page uses the test relay relay.mjs or a public wss:// relay.</p>
+
+<fieldset id="pairBox">
+  <legend>Pairing</legend>
+  <div id="status">Not paired</div>
+  <div id="pairForm">
+    <label>Relay <input type="text" id="relay" size="34" value="ws://127.0.0.1:7777"></label>
+    <label>Name <input type="text" id="name" size="20" value="PWC web test"></label>
+    <button id="startPair">Start pairing</button>
+  </div>
+  <div id="invite" class="hidden">
+    <p>Paste this link into the wallet's Settings → PWC → <b>Pair Remote App</b>, add the relay above on its own line under Wallet relays, and approve in the wallet.</p>
+    <div class="uri" id="uri"></div>
+    <button id="copyUri">Copy link</button> <button id="cancelPair">Cancel</button>
+  </div>
+  <div id="compare" class="hidden">
+    <p>Does the wallet show the same six digits?</p>
+    <div class="sas" id="sas"></div>
+    <button id="sasSame">Same</button> <button id="sasDiff">Different</button>
+  </div>
+  <div id="pairedActions" class="hidden">
+    <button id="ping">ping</button>
+    <button id="unpair">Unpair</button>
+    <button id="forget">Forget the saved pairing</button>
+  </div>
+</fieldset>
+
+<fieldset id="useBox" class="hidden">
+  <legend>Requests</legend>
+  <p>
+    <button data-call="pwc.getCapabilities">Capabilities</button>
+    <button data-call="session.getInfo">Session</button>
+    <button data-call="session.getPermissions">Permissions</button>
+  </p>
+  <p>
+    Scopes:
+    <label><input type="checkbox" class="scope" value="wallets:read" checked> wallets:read</label>
+    <label><input type="checkbox" class="scope" value="balances:read" checked> balances:read</label>
+    <label><input type="checkbox" class="scope" value="addresses:read" checked> addresses:read</label>
+    <label><input type="checkbox" class="scope" value="messages:sign" checked> messages:sign</label>
+    <label><input type="checkbox" class="scope" value="utxos:read"> utxos:read</label>
+    <label><input type="checkbox" class="scope" value="transactions:read"> transactions:read</label>
+    <label><input type="checkbox" class="scope" value="events:read"> events:read</label>
+    <br><button id="requestPermissions">Request permissions</button>
+  </p>
+  <p><button id="readWallets">Read wallets, balances and receive addresses</button></p>
+  <p>
+    Account <select id="account"></select>
+    Format <select id="format"><option>bip322-simple</option><option>legacy</option><option>bip322-full</option></select>
+    <br><textarea id="message" rows="2">PWC web test</textarea>
+    <button id="signMessage">Sign message</button>
+  </p>
+  <p>
+    Any method <input type="text" id="method" size="28" value="account.list">
+    <br><textarea id="params" rows="3">{"wallet_id": ""}</textarea>
+    <button id="callAny">Call</button>
+  </p>
+</fieldset>
+
+<div id="log"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

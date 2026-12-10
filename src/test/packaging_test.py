@@ -310,6 +310,27 @@ class BrandingTest(unittest.TestCase):
         self.assertTrue({(16, 16), (32, 32), (128, 128), (256, 256), (512, 512), (1024, 1024)} <= sizes)
 
 class DocumentationTest(unittest.TestCase):
+    def test_pwc_remote_test_page(self):
+        """REQ-023: a page that pairs with the wallet over REMOTE directly, through a relay that accepts web pages."""
+        tool = ROOT / "tools/pwc-remote-test-page"
+        for name in ["index.html", "app.js", "pwc-client.js", "relay.mjs", "package.json", "package-lock.json", "README.md", "LICENSE-THIRD-PARTY.txt"]:
+            self.assertTrue((tool / name).is_file(), name)
+        self.assertIn('value="ws://127.0.0.1:7777"', (tool / "index.html").read_text())
+        self.assertNotIn("27180", (tool / "app.js").read_text())
+        relay = (tool / "relay.mjs").read_text()
+        self.assertIn('host: "127.0.0.1"', relay)
+        self.assertIn('"ws": "8.18.3"', (tool / "package.json").read_text())
+        readme = (tool / "README.md").read_text()
+        self.assertIn("pwc-spec", readme)
+        self.assertIn("015a81e", readme)
+        self.assertNotRegex(readme, r"[\u3400-\u9fff]")
+        for name in ["index.html", "app.js", "relay.mjs"]:
+            self.assertNotRegex((tool / name).read_text(), r"[\u3400-\u9fff]", name)
+        notices = (tool / "LICENSE-THIRD-PARTY.txt").read_text()
+        self.assertIn("Bitcoin Purity contributors", notices)
+        self.assertIn("Paul Miller", notices)
+        self.assertIn("node_modules/", (ROOT / ".gitignore").read_text())
+
     def test_project_documentation_is_english(self):
         paths = list((ROOT / "docs").rglob("*.md")) + list((ROOT / "input").rglob("*.md"))
         paths += list(ROOT.glob("*.md"))

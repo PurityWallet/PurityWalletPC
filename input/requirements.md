@@ -139,3 +139,9 @@ The wallet uses the PWC Java Provider SDK jar that pwc-spec builds and publishes
 - Packaging is unchanged: jlink leaves out the jar's native libraries and the packages load the library from the runtime `lib` directory.
 - The desktop tests that drove the SDK's `remote_peer` example are removed with the submodule: pairing a remote application through the settings page, and the browser extension end-to-end test. The service, prompt and settings tests remain.
 - Acceptance: tests first. The packaging checks require the registry, the token on the Gradle steps, the checksums and no submodule or Rust setup; regression and desktop tests and the packaged image pass with the published jar.
+
+## REQ-023: PWC REMOTE test page — adopted
+Keep a web page in `tools/pwc-remote-test-page/` that pairs with the wallet as a PWC REMOTE Client itself, without a browser extension (PWC-TRANSPORT-BROWSER v0.2.0 §1.3), so that REMOTE can be tried from a browser. It is a test tool: it is not packaged or shipped, and the wallet does not change.
+- The page pairs, compares the six digits, requests permissions, reads wallets, accounts, balances and receive addresses, signs a message, calls any method, unpairs and forgets its saved pairing. It uses `pwc-client-js` of pwc-spec, bundled into one file with its provenance and the MIT licenses of the bundled code.
+- The wallet's loopback relay refuses web pages (REMOTE §5.7), so the page defaults to `relay.mjs`, a minimal Nostr relay on `ws://127.0.0.1:7777`; a public `wss://` relay also works. The README says that `relay.mjs` accepts web pages and should be stopped after testing, and that the wallet's relay list must include the page's relay.
+- Acceptance: tests first. The packaging checks require the files, the relay bound to 127.0.0.1, the default relay, English text and the license notices. The page passed against the pwc-spec demo wallet in Chromium and against PurityWallet on a signet test wallet.

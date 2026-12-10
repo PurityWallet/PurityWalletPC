@@ -6,4 +6,4 @@ build
 out
 *.log
 build-*.sh
-.DS_Store
+.DS_Storenode_modules/

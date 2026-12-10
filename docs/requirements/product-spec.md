@@ -227,3 +227,17 @@ The wallet depends on the jar pwc-spec publishes instead of building the SDK.
 | Packaging | Unchanged: the jar's library for the build platform goes to the runtime `lib` directory |
 
 Acceptance: tests first. Packaging checks, regression tests, desktop tests and `:jpackageImage` pass with the published jar.
+
+## REQ-023: PWC REMOTE test page — adopted
+
+A test tool, not part of any package.
+
+| Item | Specification |
+|---|---|
+| Location | `tools/pwc-remote-test-page/`: `index.html`, `app.js`, `pwc-client.js`, `relay.mjs`, `package.json` with its lock file, `README.md`, `LICENSE-THIRD-PARTY.txt` |
+| Client | `pwc-client-js` of pwc-spec at `015a81e`, bundled by esbuild 0.25.12; pairing kept in the page's `localStorage` |
+| Relay | `relay.mjs` (Node.js, `ws` 8.18.3) on `ws://127.0.0.1:7777`, the page's default; the wallet's loopback relay refuses web pages (REMOTE §5.7) |
+| Wallet | Pair Remote App with the page's relay among the Wallet relays; the page is an ordinary REMOTE pairing that ends when PWC stops |
+| Requests | Capabilities, session, permissions, wallets, accounts, balances, receive addresses, message signing, any method |
+
+Acceptance: tests first. Packaging checks for the files, the relay address, English text and license notices; a run against the pwc-spec demo wallet in Chromium and against PurityWallet on signet.
