@@ -13,3 +13,4 @@ REQ-022.
 
 ## Validation
 
+The packaging checks failed in four places before the change and `python3 src/test/packaging_test.py` passes all 28 now. The published 0.4.0 jar's macOS library has `LC_SYMTAB.stroff` 8085568, 8-byte aligned, while the library built from the submodule with Rust 1.97.0 had 8035428 (`stroff % 8 == 4`), which macOS 27 dyld refused. Buildkite build 63 of `4750933` passed all three jobs with the `PWC_PACKAGES_TOKEN` secret and no Rust toolchain: Linux regression and desktop tests, the Windows MSI build and its PWC library check, and the macOS DMG build and its packaged-app check. A local run was stopped once CI had passed. Loading the library on macOS 27 is left to a manual check of the build 63 DMG.
