@@ -329,7 +329,9 @@ class DocumentationTest(unittest.TestCase):
         notices = (tool / "LICENSE-THIRD-PARTY.txt").read_text()
         self.assertIn("Bitcoin Purity contributors", notices)
         self.assertIn("Paul Miller", notices)
-        self.assertIn("node_modules/", (ROOT / ".gitignore").read_text())
+        ignored = (ROOT / ".gitignore").read_text().splitlines()
+        self.assertIn("node_modules/", ignored)
+        self.assertIn(".DS_Store", ignored)
 
     def test_project_documentation_is_english(self):
         paths = list((ROOT / "docs").rglob("*.md")) + list((ROOT / "input").rglob("*.md"))
