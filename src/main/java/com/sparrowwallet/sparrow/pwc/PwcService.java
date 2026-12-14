@@ -33,6 +33,9 @@ public class PwcService {
     /** The default loopback relay port (PWC-REGISTRY-001). */
     public static final int LOOPBACK_PORT = 27180;
 
+    /** The public relay Pair Remote App offers by default (REQ-024). */
+    public static final String DEFAULT_RELAY = "wss://relay.bitcoinpurity.org";
+
     public enum Status { STOPPED, RUNNING, FAILED, UNAVAILABLE }
 
     private final PwcHost host;
@@ -331,6 +334,14 @@ public class PwcService {
 
     public synchronized List<String> getRemoteRelays() {
         return remoteRelays;
+    }
+
+    /** The relays Pair Remote App starts with: those in use, and the default relay while none but the loopback relay is in use (REQ-024). */
+    public synchronized List<String> getPairingRelays() {
+        if(remoteRelays.size() > (loopback == null ? 0 : 1)) {
+            return remoteRelays;
+        }
+        return Stream.concat(remoteRelays.stream(), Stream.of(DEFAULT_RELAY)).toList();
     }
 
     private void closeRemote() {

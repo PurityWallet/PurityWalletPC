@@ -20,18 +20,18 @@
 </head>
 <body>
 <h1>PWC REMOTE test page</h1>
-<p class="muted">This page pairs with the wallet as a REMOTE Client itself, without a browser extension. The wallet shows the name this page claims, marked unverified.<br>The wallet's loopback relay refuses web pages (REMOTE §5.7), so the page uses the test relay relay.mjs or a public wss:// relay.</p>
+<p class="muted">This page pairs with the wallet as a REMOTE Client itself, without a browser extension. The wallet shows the name this page claims, marked unverified.<br>The wallet's loopback relay refuses web pages (REMOTE §5.7), so the page uses the public relay relay.bitcoinpurity.org, the wallet's default, or the test relay relay.mjs.</p>
 
 <fieldset id="pairBox">
   <legend>Pairing</legend>
   <div id="status">Not paired</div>
   <div id="pairForm">
-    <label>Relay <input type="text" id="relay" size="34" value="ws://127.0.0.1:7777"></label>
+    <label>Relay <input type="text" id="relay" size="34" value="wss://relay.bitcoinpurity.org"></label>
     <label>Name <input type="text" id="name" size="20" value="PWC web test"></label>
     <button id="startPair">Start pairing</button>
   </div>
   <div id="invite" class="hidden">
-    <p>Paste this link into the wallet's Settings → PWC → <b>Pair Remote App</b>, add the relay above on its own line under Wallet relays, and approve in the wallet.</p>
+    <p>Paste this link into the wallet's Settings → PWC → <b>Pair Remote App</b>, make sure the relay above has a line of its own under Wallet relays, and approve in the wallet.</p>
     <div class="uri" id="uri"></div>
     <button id="copyUri">Copy link</button> <button id="cancelPair">Cancel</button>
   </div>

@@ -33,7 +33,7 @@ On Windows use `puritywallet.bat`. Packaged executables are `puritywallet` / `pu
 
 Distributions are generated under `build/jpackage`. See [build documentation](docs/reproducible.md).
 
-To pair an app on another device, open **Settings → PWC → Pair Remote App**, paste the app's pairing link, and enter the wallet's relay URLs. After approving in PurityWallet, verify the six-digit code in the remote app. The app requests wallet access separately. These pairings and grants end when PWC stops.
+To pair an app on another device, open **Settings → PWC → Pair Remote App**, paste the app's pairing link, and keep or change the wallet's relay URLs, which start with `wss://relay.bitcoinpurity.org`. After approving in PurityWallet, verify the six-digit code in the remote app. The app requests wallet access separately. These pairings and grants end when PWC stops.
 
 To try PWC REMOTE from a browser without an extension, see [tools/pwc-remote-test-page](tools/pwc-remote-test-page/README.md).
 
