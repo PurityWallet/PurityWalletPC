@@ -11,4 +11,4 @@ REQ-024.
 
 ## Validation
 
-The packaging check failed until the page's default relay changed, and `PwcServiceTest` did not compile until `getPairingRelays()` existed. `python3 src/test/packaging_test.py` passes all 29 checks, and `./gradlew :test --tests '*PwcServiceTest'` passes on Linux x86_64 with OpenJDK 25.0.5.1+2. The Pair Remote App dialog and a pairing through `wss://relay.bitcoinpurity.org` were not run: the build environment has no display and cannot reach the relay.
+The packaging check failed until the page's default relay changed, and `PwcServiceTest` did not compile until `getPairingRelays()` existed. `python3 src/test/packaging_test.py` passes all 29 checks, and `./gradlew :test` passes on Linux x86_64 with OpenJDK 25.0.5.1+2 in a UTF-8 locale: 617 tests, none failed, 7 skipped. The Pair Remote App dialog and a pairing through `wss://relay.bitcoinpurity.org` were not run: the build environment has no display and cannot reach the relay.
