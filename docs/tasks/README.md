@@ -41,3 +41,4 @@ The released base task numbers 001–004 are retained; the mobile donation and i
 - [TASK-032: Connect browser extensions through REMOTE](TASK-032.md)
 - [TASK-033: Use the SDK's published jar](TASK-033.md)
 - [TASK-034: Add the PWC REMOTE test page](TASK-034.md)
+- [TASK-035: Default to the public relay relay.bitcoinpurity.org](TASK-035.md)

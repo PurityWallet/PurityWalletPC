@@ -13,21 +13,35 @@ A web page that pairs with PurityWallet as a PWC REMOTE Client itself, without a
 
 The wallet's loopback relay (`ws://127.0.0.1:27180`, used by browser extensions) refuses WebSocket handshakes from web pages with HTTP 403, as PWC-TRANSPORT-REMOTE v0.2.0 §5.7 requires, so that websites cannot detect a wallet on the computer. The page therefore uses another relay:
 
-- `relay.mjs` on `ws://127.0.0.1:7777`, which needs no Internet access; or
-- a public `wss://` Nostr relay that both the wallet and the browser can reach. Messages are end-to-end encrypted.
-
-`relay.mjs` accepts web pages, which is exactly what the wallet's relay refuses. Stop it after testing.
+- `wss://relay.bitcoinpurity.org`, the page's default and the default of the wallet's Pair Remote App (REQ-024), or another public `wss://` Nostr relay that both the wallet and the browser can reach. Messages are end-to-end encrypted; or
+- `relay.mjs` on `ws://127.0.0.1:7777`, which needs no Internet access.
 
 ## Requirements
 
-- Node.js 18 or later, for the relay
+- Node.js 18 or later, for `relay.mjs` only
 - Python 3, or any static file server, for the page
 - Chrome, Edge or Firefox
 - A PurityWallet test wallet on signet or regtest
 
-On macOS, keep the folder outside Downloads, or give the terminal access to it, or npm fails with `EPERM`.
-
 ## Steps
+
+1. Serve the page from this folder:
+   ```bash
+   python3 -m http.server 8000 --bind 127.0.0.1
+   ```
+2. Open <http://localhost:8000/>. Use `localhost` so that the page is a secure context.
+3. In the wallet, turn on Settings → PWC → Enable PWC.
+4. On the page, keep the relay `wss://relay.bitcoinpurity.org`, click **Start pairing** and **Copy link**.
+5. In the wallet, click **Pair Remote App**, paste the link and make sure **Wallet relays** has a line with the page's relay. The field starts with `wss://relay.bitcoinpurity.org`.
+   - With Allow browser extensions on, the field starts with `ws://127.0.0.1:27180` and has the page's relay below; keep both.
+   - If the field shows other relays and cannot be edited, the wallet already uses them: turn Enable PWC off and on.
+   - Without the page's relay the pairing succeeds, but every request fails with `PROVIDER_UNAVAILABLE` after 30 seconds, because the page cannot reach the wallet's relays.
+6. Compare the six digits on the page with the wallet's and click **Same**.
+7. Click **Request permissions** and approve in the wallet, then **Read wallets, balances and receive addresses**, choose an account and **Sign message**, and approve again. Results appear in the log.
+
+## Without Internet access
+
+`relay.mjs` accepts web pages, which is exactly what the wallet's relay refuses. Stop it after testing.
 
 1. In this folder, install the relay's dependency and start the relay:
    ```bash
@@ -36,19 +50,8 @@ On macOS, keep the folder outside Downloads, or give the terminal access to it, 
    ```bash
    node relay.mjs
    ```
-2. In another terminal, serve the page from this folder:
-   ```bash
-   python3 -m http.server 8000 --bind 127.0.0.1
-   ```
-3. Open <http://localhost:8000/>. Use `localhost` so that the page is a secure context.
-4. In the wallet, turn on Settings → PWC → Enable PWC.
-5. On the page, keep the relay `ws://127.0.0.1:7777`, click **Start pairing** and **Copy link**.
-6. In the wallet, click **Pair Remote App**, paste the link and make sure **Wallet relays** has a line `ws://127.0.0.1:7777`.
-   - With Allow browser extensions on, the field starts with `ws://127.0.0.1:27180`; keep it and add `ws://127.0.0.1:7777` below.
-   - If the field cannot be edited, the wallet already uses other relays: turn Enable PWC off and on.
-   - Without `ws://127.0.0.1:7777` the pairing succeeds, but every request fails with `PROVIDER_UNAVAILABLE` after 30 seconds, because the page cannot reach the wallet's relays.
-7. Compare the six digits on the page with the wallet's and click **Same**.
-8. Click **Request permissions** and approve in the wallet, then **Read wallets, balances and receive addresses**, choose an account and **Sign message**, and approve again. Results appear in the log.
+   On macOS, keep the folder outside Downloads, or give the terminal access to it, or npm fails with `EPERM`.
+2. Follow the steps above with `ws://127.0.0.1:7777` as the relay on the page and on a line of its own under **Wallet relays**.
 
 ## Notes
 

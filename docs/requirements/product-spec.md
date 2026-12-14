@@ -97,7 +97,7 @@ PurityWallet desktop serves PWC Core v0.2.1 over LOCAL v0.2.0 and REMOTE v0.2.0 
 | Switch | Settings → PWC; enabled by default; desktop mode only |
 | Provider id | `puritywallet` (mainnet), `puritywallet-signet`, `puritywallet-regtest` |
 | Endpoint | The SDK default endpoint directory (`$XDG_RUNTIME_DIR/pwc`, `~/.pwc/run`, `~/Library/Application Support/PWC/run`) or the per-user named pipe |
-| Remote pairing | The user opens **Pair Remote App** in Settings → PWC and supplies the app's pairing link and the wallet's relay URLs. The remote app shows the six-digit code after the user approves in PurityWallet. The user compares it with the wallet's code before confirming on the other device. |
+| Remote pairing | The user opens **Pair Remote App** in Settings → PWC and supplies the app's pairing link; the wallet's relay URLs start with the default relay (REQ-024) and can be changed. The remote app shows the six-digit code after the user approves in PurityWallet. The user compares it with the wallet's code before confirming on the other device. |
 | Wallets | Open wallets only; one PWC wallet per wallet file; the master wallet and each non-nested child wallet are accounts |
 | Ids | HMAC-SHA256 of the account output descriptor (wallet: of the master descriptor) under a random salt stored in `<data dir>/pwc/id-salt`; first 16 bytes in lower-case hex |
 | States | Ready; syncing while history loads; locked behind Lock Wallet. Unopened wallets are not listed |
@@ -195,7 +195,7 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 
 ## REQ-021: Browser extensions through REMOTE — adopted
 
-Web pages use PurityWallet through a PWC browser extension in bridge mode (PWC-TRANSPORT-BROWSER v0.2.0 §7). The extension pairs over REMOTE as a delegator (PWC-TRANSPORT-REMOTE v0.2.0 §4.6) and forwards each website's requests with its origin; each website is a delegated principal with its own grants (§6.2). On the same computer it reaches the wallet through the wallet's loopback relay (§5.7). The SDK 0.4.0 implements the protocol; the wallet adds the items below. PurityWallet ships no extension and no public relay.
+Web pages use PurityWallet through a PWC browser extension in bridge mode (PWC-TRANSPORT-BROWSER v0.2.0 §7). The extension pairs over REMOTE as a delegator (PWC-TRANSPORT-REMOTE v0.2.0 §4.6) and forwards each website's requests with its origin; each website is a delegated principal with its own grants (§6.2). On the same computer it reaches the wallet through the wallet's loopback relay (§5.7). The SDK 0.4.0 implements the protocol; the wallet adds the items below. PurityWallet ships no extension; its only public relay is the default of REQ-024.
 
 | Item | Specification |
 |---|---|
@@ -204,7 +204,7 @@ Web pages use PurityWallet through a PWC browser extension in bridge mode (PWC-T
 | On | Provider config with delegation; loopback relay on `ws://127.0.0.1:27180` (bound to 127.0.0.1 only); REMOTE starts with PWC with the loopback relay as its first relay |
 | Port | **Change Port…** accepts 1024–65535 and restarts PWC when the switch is on. Extensions keep the relay they paired with, so the wallet warns before the change that they must pair again |
 | Port taken | The relay's I/O error leaves LOCAL running; an error dialog and the PWC page name the port and tell the user to choose another. The wallet never uses a relay another program runs |
-| Pairing | **Pair Remote App** with the pasted `pwc-remote:` link (no OS link handler). The relay field starts with the loopback relay; added relays join it, and a changed list restarts REMOTE only. The call runs on a background thread |
+| Pairing | **Pair Remote App** with the pasted `pwc-remote:` link (no OS link handler). The relay field starts with the loopback relay and the default relay (REQ-024); the listed relays join the loopback relay, and a changed list restarts REMOTE only. The call runs on a background thread |
 | Pairing errors | `INVALID_URI`, `REFUSED`, `EXPIRED`, `RELAY_UNAVAILABLE`, `DELEGATION_DISABLED`, `INVALID_RELAY` each have their own message |
 | Delegator prompt | Title **Pair Browser Extension**; the three PWC-UX-001 §7 statements (acts for websites, the wallet trusts the addresses it reports, each website still asks for permission); claimed name marked unverified; relays; six-digit code in large digits; Approve and Reject. The code stays on the PWC page after approval until the next pairing |
 | Website prompts | Permission, PSBT and message prompts for a delegated request say "A website asks…" and show the website origin, the extension's claimed name as the path ("browser extension, name not verified") and, for a private window, **Private browsing window**. The permission prompt of an extension or a website outside a private window offers **Until revoked** and says the access is kept across restarts; the grants table shows such grants without expiry as **No expiry**. Other requests, private websites included, keep REQ-014 expiry wording |
@@ -236,8 +236,22 @@ A test tool, not part of any package.
 |---|---|
 | Location | `tools/pwc-remote-test-page/`: `index.html`, `app.js`, `pwc-client.js`, `relay.mjs`, `package.json` with its lock file, `README.md`, `LICENSE-THIRD-PARTY.txt` |
 | Client | `pwc-client-js` of pwc-spec at `015a81e`, bundled by esbuild 0.25.12; pairing kept in the page's `localStorage` |
-| Relay | `relay.mjs` (Node.js, `ws` 8.18.3) on `ws://127.0.0.1:7777`, the page's default; the wallet's loopback relay refuses web pages (REMOTE §5.7) |
+| Relay | `wss://relay.bitcoinpurity.org`, the page's default (REQ-024), or `relay.mjs` (Node.js, `ws` 8.18.3) on `ws://127.0.0.1:7777` without Internet access; the wallet's loopback relay refuses web pages (REMOTE §5.7) |
 | Wallet | Pair Remote App with the page's relay among the Wallet relays; the page is an ordinary REMOTE pairing that ends when PWC stops |
 | Requests | Capabilities, session, permissions, wallets, accounts, balances, receive addresses, message signing, any method |
 
 Acceptance: tests first. Packaging checks for the files, the relay address, English text and license notices; a run against the pwc-spec demo wallet in Chromium and against PurityWallet on signet.
+
+## REQ-024: Default public relay — adopted
+
+The wallet and the test page default to one public relay, so a remote pairing needs no relay to be entered. This amends REQ-014, REQ-021 and REQ-023.
+
+| Item | Specification |
+|---|---|
+| Relay | `wss://relay.bitcoinpurity.org` (`PwcService.DEFAULT_RELAY`) |
+| Pair Remote App | **Wallet relays** starts with the default relay; with Allow browser extensions on, with the loopback relay and then the default relay. The user can replace or remove it before pairing |
+| Other relays | Once REMOTE runs with a relay other than the loopback relay, the field shows the relays in use, without the default relay |
+| Connection | Only a pairing started with the default relay in the list connects to it; PWC start does not. A browser extension pairing uses it with the loopback relay unless the user removes it |
+| Test page | `tools/pwc-remote-test-page/index.html` defaults to the same relay; `relay.mjs` remains for use without Internet access |
+
+Acceptance: tests first. A service test for the offered relays with browser extensions off and on and with other relays in use; the packaging check for the page's default relay.

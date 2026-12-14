@@ -324,6 +324,26 @@ class PwcServiceTest {
 
     @Test
     @EnabledIf("com.sparrowwallet.sparrow.pwc.PwcPlatform#hasNativeLibrary")
+    void pairRemoteAppOffersTheDefaultRelayUntilOtherRelaysAreInUse() throws Exception {
+        PwcService service = service();
+        service.start();
+        assertEquals(List.of("wss://relay.bitcoinpurity.org"), service.getPairingRelays());
+        assertEquals(List.of(), service.getRemoteRelays(), "the default relay is not used before a pairing");
+        service.stop();
+
+        int port = freePort();
+        service.setBrowserExtensions(true, port);
+        service.start();
+        String loopback = "ws://127.0.0.1:" + port;
+        assertEquals(List.of(loopback, "wss://relay.bitcoinpurity.org"), service.getPairingRelays());
+        assertEquals(List.of(loopback), service.getRemoteRelays(), "the default relay is not used before a pairing");
+        assertEquals(RemoteException.Kind.REFUSED, assertThrows(RemoteException.class,
+                () -> service.pairRemote(List.of("wss://relay.example"), pairingUri(5, false), code -> {})).kind());
+        assertEquals(List.of(loopback, "wss://relay.example"), service.getPairingRelays());
+    }
+
+    @Test
+    @EnabledIf("com.sparrowwallet.sparrow.pwc.PwcPlatform#hasNativeLibrary")
     void aSecondInstanceReportsTheRunningOne() {
         service().start();
         PwcService second = service();

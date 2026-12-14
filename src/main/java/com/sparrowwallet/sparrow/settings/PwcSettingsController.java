@@ -294,7 +294,7 @@ public class PwcSettingsController extends SettingsDetailController {
 
         List<String> currentRelays = service.getRemoteRelays();
         boolean browser = service.getRelayUrl() != null;
-        TextArea relays = new TextArea(String.join("\n", currentRelays));
+        TextArea relays = new TextArea(String.join("\n", service.getPairingRelays()));
         relays.setPrefRowCount(3);
         relays.setEditable(currentRelays.isEmpty() || browser);
         relays.setPromptText("One wss:// relay URL per line");
@@ -309,8 +309,8 @@ public class PwcSettingsController extends SettingsDetailController {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.initOwner(pairRemote.getScene().getWindow());
         dialog.setTitle("Pair Remote Application");
-        dialog.setHeaderText(browser ? "Paste a pairing link from the browser extension or remote app. The relay for browser extensions on this computer is always included; you can add relays."
-                : currentRelays.isEmpty() ? "Paste a pairing link from the remote app and enter your relay URLs."
+        dialog.setHeaderText(browser ? "Paste a pairing link from the browser extension or remote app. The relay for browser extensions on this computer is always included; you can change the other relays."
+                : currentRelays.isEmpty() ? "Paste a pairing link from the remote app. You can change the wallet relays."
                 : "Paste a pairing link from the remote app. Restart PWC to change the wallet relays.");
         dialog.getDialogPane().setContent(fields);
         ButtonType pair = ButtonType.NEXT;

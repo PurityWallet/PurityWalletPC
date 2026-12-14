@@ -315,7 +315,7 @@ class DocumentationTest(unittest.TestCase):
         tool = ROOT / "tools/pwc-remote-test-page"
         for name in ["index.html", "app.js", "pwc-client.js", "relay.mjs", "package.json", "package-lock.json", "README.md", "LICENSE-THIRD-PARTY.txt"]:
             self.assertTrue((tool / name).is_file(), name)
-        self.assertIn('value="ws://127.0.0.1:7777"', (tool / "index.html").read_text())
+        self.assertIn('value="wss://relay.bitcoinpurity.org"', (tool / "index.html").read_text())
         self.assertNotIn("27180", (tool / "app.js").read_text())
         relay = (tool / "relay.mjs").read_text()
         self.assertIn('host: "127.0.0.1"', relay)
