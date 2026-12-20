@@ -622,3 +622,15 @@ Read-only clones of `sparrowwallet/sparrow` and `sparrowwallet/drongo` were comp
 - Bring in the `DownloadVerifierDialog` change of `62b2f7e`, test first.
 - Keep the Tor decision until the Tor release notes for 0.4.9.6 to 0.4.9.16 are checked for client fixes.
 - The 60 commits of `114389b..b25f691` come after 2.5.7 and are not analysed here.
+
+### Verify Download results — 2026-12-20
+Built with Temurin 25.0.5.1+2 and Gradle 9.1.0 on the batch 2 pins. See [TASK-036](tasks/TASK-036.md).
+
+- A desktop check was added first. It gives the Verify Download dialog a message signed by a test key, followed by 180 KB that the signature does not cover, with the test key as the public key. It failed: the dialog named the signer and reported "Ready to install". It passes after `62b2f7e`, when the dialog reports "Cannot verify".
+- Cherry-picked `62b2f7e`, keeping upstream authorship and the `cherry picked from` line. Adaptation: only its `DownloadVerifierDialog` change is taken, because batch 2 covers its drongo pin and verification metadata.
+- The test key was generated for this check. Its secret key was not kept.
+- Under strict dependency verification and a UTF-8 locale, with Maven Central read through Google's mirror, `xvfb-run ./gradlew :test :desktopTest :jpackageImage` passed:
+  - 617 regression tests, with 7 skips;
+  - 27 desktop tests.
+- The 29 packaging checks pass. The Linux x86_64 app image reports `PurityWallet 1.2.2`.
+- Not run here: the Windows MSI and macOS DMG builds (PR CI), and `:verifyCheckpoint`, as no network code changed.
