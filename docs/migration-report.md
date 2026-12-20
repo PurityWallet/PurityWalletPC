@@ -586,3 +586,39 @@ Each subject is upstream's. "Cherry-pick" shows the result of the in-order simul
 | `6a83c9a` | document building v2.5.3 to v2.5.6 with lenient dependency verification, as two pom files were later republished to maven central with additional metadata | clean |
 | `77b1b50` | add libbitcoin to detected electrum server capabilities list | clean |
 | `72182ee` | bump to v2.5.8 | conflict: `build.gradle`, `reproducible.md`, `Info.plist`, `SparrowWallet.java` |
+
+## Upstream 2.5.7 release check — 2026-12-20 (REQ-018)
+
+Upstream tagged `2.5.7` at `8cdfab3` (2026-11-25). The tag holds 177 commits after fork point `d61b2a6`, all within the 185 commits analysed on 2026-11-28. Upstream master is at `b25f691` (2026-12-17).
+
+### Method
+Read-only clones of `sparrowwallet/sparrow` and `sparrowwallet/drongo` were compared with this project at `0576b69`. No project source was changed and nothing was built.
+
+- The 177 commits were matched against the `cherry picked from` lines of this project's history.
+- Every line that upstream added between `d61b2a6` and `2.5.7` was looked up in the same file of this project.
+- The 2.5.7 release notes were read and matched to the batches.
+
+### Findings
+- 165 of the 177 commits are cherry-picked. The drongo `aa75a9b` and lark `631ddbe` pins, Flyway 13.12.1, Jackson 2.21.8, tern 1.1.4, jzbar 0.5.0 and Temurin 25.0.5.1+2 equal those of the tag.
+- **One source change was missed.** `62b2f7e` (pgpainless 1.7.8) is recorded under batch 2 as verification only, but it also changes one line of `DownloadVerifierDialog`. When the signature file holds the manifest itself and the same file is chosen as the release file, this project still reports "No hash required, signature signs release file directly" and "Ready to install". Only the content inside the signed message was verified, not the file. Upstream sends this case to the manifest hash check. The drongo part of the fix (`5c06573`, a detached signature is checked against the file as it is) is in the `aa75a9b` pin. The hunk applies to this project unchanged. No test covers this dialog.
+- The other 11 commits stay as decided:
+
+| Commit | Content | Status |
+|---|---|---|
+| `22655a1` | version 2.5.7 | not applicable |
+| `d8e679d`, `8cdfab3` | Temurin 25.0.5 and 25.0.5.1+2 | covered by TASK-022 |
+| `e2cc144` | tern 1.1.4 | covered by batch 2 |
+| `3ca7c4b` | Jetty 12.1.15 checksums | covered by batch 4 |
+| `ab2f00e` | Tor 0.4.9.16 from `com.sparrowwallet` | not adopted (decision of 2026-11-28) |
+| `c21a458`, `77b1b50` | testnet5 and libbitcoin servers | not offered |
+| `646a11d` | CoinGecko historical rates | fiat rates are removed |
+| `1ebbc57`, `6a83c9a` | upstream housekeeping and build notes | not applicable |
+
+- The remaining upstream lines that this project lacks are branding, the removed services, testnet5, the adaptations recorded per batch, and code that this project's `115e43f` rewrote after the batches (TLS certificate handling, `BitcoindTransport`, `TcpTransport`, `Auth47`). `115e43f` was not reviewed here.
+- Tor: the kmp-tor project's newest resources are still 409.5.0 (Tor 0.4.9.5, published 2026-02-15, read from Google's Maven Central mirror). Tor 0.4.9.16 exists only as `com.sparrowwallet:resource-exec-tor-gpl:409.16.0` (published 2026-11-16). The Tor release notes for 0.4.9.6 to 0.4.9.16 could not be read from this session, so whether they hold fixes that matter to a client is not known.
+- The gradle verification metadata still holds the pgpainless 1.7.7 checksums, which upstream removed with `62b2f7e`.
+
+### Recommendation
+- Bring in the `DownloadVerifierDialog` change of `62b2f7e`, test first.
+- Keep the Tor decision until the Tor release notes for 0.4.9.6 to 0.4.9.16 are checked for client fixes.
+- The 60 commits of `114389b..b25f691` come after 2.5.7 and are not analysed here.
