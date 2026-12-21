@@ -11,6 +11,7 @@ import com.sparrowwallet.drongo.policy.Policy;
 import com.sparrowwallet.drongo.policy.PolicyType;
 import com.sparrowwallet.drongo.protocol.ScriptType;
 import com.sparrowwallet.drongo.wallet.*;
+import com.sparrowwallet.sparrow.control.DownloadVerifierDialog;
 import com.sparrowwallet.sparrow.control.LegacyReplayGuard;
 import com.sparrowwallet.sparrow.control.LegacyReplayWarning;
 import com.sparrowwallet.sparrow.control.PrivateKeySweepDialog;
@@ -35,6 +36,7 @@ import com.sparrowwallet.sparrow.settings.GeneralSettingsController;
 import com.sparrowwallet.sparrow.wallet.WalletForm;
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.beans.property.ObjectProperty;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
@@ -46,10 +48,13 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.*;
 import java.util.concurrent.*;
 import java.net.URI;
@@ -267,6 +272,38 @@ class PurityDesktopTest {
                 return null;
             });
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void fileHoldingItsOwnSignatureIsNotReadyToInstall(@TempDir Path dir) throws Exception {
+        //A message signed by the test key, followed by data that its signature does not cover
+        Path download = dir.resolve("download.asc");
+        Path key = dir.resolve("key.asc");
+        try(var message = getClass().getResourceAsStream("/com/sparrowwallet/sparrow/control/verify-download-signed-message.asc");
+            var publicKey = getClass().getResourceAsStream("/com/sparrowwallet/sparrow/control/verify-download-test-key.asc")) {
+            Files.write(download, message.readAllBytes());
+            Files.writeString(download, "unsigned\n".repeat(20000), StandardOpenOption.APPEND);
+            Files.write(key, publicKey.readAllBytes());
+        }
+
+        DownloadVerifierDialog dialog = onFx(() -> {
+            DownloadVerifierDialog verifier = new DownloadVerifierDialog(null);
+            ((ObjectProperty<File>)verifierField(verifier, "publicKey")).set(key.toFile());
+            verifier.setSignatureFile(download.toFile());
+            return verifier;
+        });
+
+        String verified = "";
+        for(int i = 0; i < 100 && verified.isEmpty(); i++) {
+            Thread.sleep(100);
+            verified = onFx(() -> ((Labeled)verifierField(dialog, "releaseVerified")).getText());
+        }
+
+        String signedBy = onFx(() -> ((Labeled)verifierField(dialog, "signedBy")).getText());
+        assertTrue(signedBy.startsWith("PurityWallet Test Key"), signedBy);
+        assertEquals("Cannot verify download.asc", verified);
+        assertEquals("", onFx(() -> ((Labeled)verifierField(dialog, "releaseLink")).getText()));
     }
 
     @Test
@@ -642,6 +679,12 @@ class PurityDesktopTest {
         });
         onFx(() -> null);
         assertNull(selectionError.get(), () -> String.valueOf(selectionError.get()));
+    }
+
+    private static Object verifierField(DownloadVerifierDialog dialog, String name) throws Exception {
+        var field = DownloadVerifierDialog.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(dialog);
     }
 
     private static <T> T onFx(Callable<T> action) throws Exception {

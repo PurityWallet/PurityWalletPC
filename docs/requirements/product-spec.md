@@ -171,6 +171,7 @@ Upstream Sparrow changes after fork point `d61b2a6` are brought in by batches, s
 | Batch 4 | Upstream proxy, Tor and TLS fixes; Bitcoin Core RPC and PayNym avatars over the tern HTTP client; no auth47, LNURL-auth, payjoin or BIP 353 request while internal Tor is starting |
 | Batch 5 | Upstream reorg, proof, response size, batching, gap limit and silent payment scan fixes; Purity checkpoints kept; log `puritywallet.log` capped at 10 MB with one backup; wallet migration V11 still opens in earlier releases |
 | Batch 6 | Upstream screen reader and keyboard access in upstream order; remaining send, transaction, device, terminal and Bitcoin Core fixes; jzbar 0.5.0; `1 234,56` unit format; dependencies from Maven Central instead of `code.sparrowwallet.com`; titles say PurityWallet; Bitcoin Purity Core keeps one wallet transaction request at a time |
+| 2.5.7 release check | Verify Download does not report a file that holds its own signature as signed directly; the file is checked against the hashes of the signed manifest (`62b2f7e`, the one change of the upstream `2.5.7` tag that the batches left out) |
 | Acceptance | Strict dependency verification; regression, desktop and packaging tests pass |
 
 ## REQ-019: Show Log File opens the PurityWallet log — adopted
